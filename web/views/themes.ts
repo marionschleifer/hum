@@ -1,5 +1,5 @@
 import { groupByDate } from "../../src/tasks/by-date.ts";
-import { api, eveningApi, tasksApi, type Project, type Task } from "../api.ts";
+import { api, tasksApi, type Project, type Task } from "../api.ts";
 import { taskList } from "../components/task-row.ts";
 import { h, mount, toast, today } from "../dom.ts";
 import { refresh, store, themeById } from "../state.ts";
@@ -10,7 +10,7 @@ const VIEW_KEY = "hum.tasks-view";
 
 export async function renderTasks(root: HTMLElement): Promise<void> {
   const view = savedView();
-  const [open, day] = await Promise.all([tasksApi.list({ status: "open" }), view === "date" ? eveningApi.view(today()) : undefined]);
+  const open = await tasksApi.list({ status: "open" });
   const switchTo = (next: TasksView) => () => {
     saveView(next);
     void renderTasks(root);
@@ -24,7 +24,7 @@ export async function renderTasks(root: HTMLElement): Promise<void> {
       h("button", { type: "button", "aria-pressed": view === "theme" ? "true" : "false", onclick: switchTo("theme") }, "By theme"),
       h("button", { type: "button", "aria-pressed": view === "date" ? "true" : "false", onclick: switchTo("date") }, "By date"),
     ),
-    view === "theme" ? byTheme(open) : byDate(open, new Set(day?.items.map((item) => item.task.id))),
+    view === "theme" ? byTheme(open) : byDate(open),
   );
 }
 
@@ -44,14 +44,14 @@ function byTheme(open: Task[]): HTMLElement {
   );
 }
 
-function byDate(open: Task[], plannedToday: ReadonlySet<string>): HTMLElement[] {
+function byDate(open: Task[]): HTMLElement[] {
   const groups = groupByDate(open, today());
   if (groups.length === 0) return [h("div", { class: "card empty" }, "No open tasks.")];
   return groups.flatMap((group) => [
     h("h2", {}, group.label),
     taskList(
       [...group.tasks, ...open.filter((task) => task.parentId && group.tasks.some((parent) => parent.id === task.parentId))],
-      { showTheme: true, todayToggle: true, plannedToday },
+      { showTheme: true },
     ),
   ]);
 }
@@ -76,8 +76,7 @@ export async function renderTheme(root: HTMLElement, themeId: string): Promise<v
     mount(root, h("p", {}, "Theme not found."));
     return;
   }
-  const [tasks, day] = await Promise.all([tasksApi.list({ status: "open", theme: themeId }), eveningApi.view(today())]);
-  const plannedToday = new Set(day.items.map((item) => item.task.id));
+  const tasks = await tasksApi.list({ status: "open", theme: themeId });
   const projects = store.projects.filter((project) => project.themeId === themeId);
   const loose = tasks.filter((task) => !task.projectId);
   mount(
@@ -90,12 +89,12 @@ export async function renderTheme(root: HTMLElement, themeId: string): Promise<v
     ),
     addTaskForm(themeId),
     h("h2", {}, "Tasks"),
-    taskList(loose, { empty: "No open tasks outside projects.", todayToggle: true, plannedToday }),
+    taskList(loose, { empty: "No open tasks outside projects." }),
     projects.map((project) => [
       h("h2", {}, project.name),
       taskList(
         tasks.filter((task) => task.projectId === project.id),
-        { empty: "No open tasks.", todayToggle: true, plannedToday },
+        { empty: "No open tasks." },
       ),
     ]),
     h(

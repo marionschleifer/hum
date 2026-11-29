@@ -1,6 +1,3 @@
-import type { FindLearning, SuggestForTasks } from "./ai/evening.ts";
-import type { JudgeMail } from "./ai/mail.ts";
-import type { ChoosePlan, ParseBudgets } from "./ai/planning.ts";
 import type { StructureCapture, Transcribe } from "./ai/types.ts";
 import { sha256Hex } from "./auth/encoding.ts";
 import {
@@ -22,39 +19,12 @@ import {
   type AuthenticationResponse,
   type RegistrationResponse,
 } from "./auth/webauthn.ts";
-import {
-  calendarSettings,
-  hideEvent,
-  listCalendars,
-  listHiddenEvents,
-  saveCalendarSettings,
-  setTitleRule,
-  unhideEvent,
-  type CalendarSource,
-} from "./calendar/calendar.ts";
 import { captureAudio, captureText, describeCapture, type CaptureResult } from "./capture/capture.ts";
 import { fail, isHttpError, type Ctx } from "./context.ts";
-import { eveningView, pendingEvening, wrapUpDay, type Answer } from "./evening/evening.ts";
-import { recordTimeSpent, weekSummary } from "./timespent/timespent.ts";
-import { applySuggestion, dismissSuggestion, listPendingSuggestions } from "./evening/suggestions.ts";
-import {
-  authorizationUrl,
-  completeAuthorization,
-  connectedAccounts,
-  disconnectAccount,
-  type GoogleApi,
-  type GoogleOAuthConfig,
-} from "./google/google.ts";
-import { privacyPage } from "./http/privacy.ts";
 import { createRouter, json, readJson, type Handler, type Route } from "./http/router.ts";
 import { previewImport, runImport, type ImportTarget, type TodoistData } from "./import/todoist.ts";
-import { lastMailRun, runMailCheck } from "./mail/check.ts";
-import { addMailAccount, mailSettings, removeMailAccount, saveMailSettings, type MailSettings } from "./mail/settings.ts";
-import { addLearningItem, listLearning, setBookStatus, type BookStatus, type LearningKind } from "./learning/learning.ts";
-import { addLearning, deleteLearning, listLearnings, updateLearning } from "./learnings/learnings.ts";
-import { giveTimeToday, letGo, moveAtRisk, moveDeadline, scheduleForTomorrow, splitFirstStep } from "./planning/at-risk.ts";
-import { makeDayPlan, parseMorningNote, parseTimeSpent, pickForToday, todayView, type PlanRequest } from "./planning/dayplans.ts";
 import { createProject, listProjects, updateProject, type ProjectInput, type ProjectPatch } from "./projects/projects.ts";
+import { completeExternalTask, dropExternalTask, upsertExternalTask, type ExternalTaskInput } from "./tasks/external.ts";
 import {
   completeTask,
   createTask,
@@ -69,18 +39,6 @@ import {
   type TaskPatch,
   type TaskStatus,
 } from "./tasks/tasks.ts";
-import {
-  addSession,
-  moveSession,
-  setTrainingTemplate,
-  TEN_K_WEEK,
-  trainingTemplate,
-  trainingWeek,
-  updateSession,
-  type SessionKind,
-  type SessionStatus,
-  type TemplateEntry,
-} from "./training/training.ts";
 import { createTheme, getTheme, listThemes, updateTheme, type ThemeInput, type ThemePatch } from "./themes/themes.ts";
 
 export type AppDeps = {
@@ -89,18 +47,17 @@ export type AppDeps = {
   structure?: StructureCapture;
   transcribe?: Transcribe;
   fetchTodoist?: () => Promise<TodoistData>;
-  videoTitle?: (url: string) => Promise<string | undefined>;
-  judgeMail?: JudgeMail;
-  google?: { oauth: GoogleOAuthConfig; api: GoogleApi; fetch?: typeof fetch };
-  choosePlan?: ChoosePlan;
-  parseBudgets?: ParseBudgets;
-  suggest?: SuggestForTasks;
-  findLearning?: FindLearning;
   log?: (message: string, error: unknown) => void;
 };
 
 export function createApp(deps: AppDeps): { fetch: (request: Request) => Promise<Response | undefined> } {
-  const route = createRouter([...publicRoutes(deps), ...authRoutes(deps), ...dataRoutes(deps), ...captureRoutes(deps), ...settingsRoutes(deps), ...calendarRoutes(deps), ...planRoutes(deps), ...eveningRoutes(deps), ...trainingRoutes(deps), ...learningRoutes(deps), ...mailRoutes(deps)]);
+  const route = createRouter([
+    ...authRoutes(deps),
+    ...dataRoutes(deps),
+    ...captureRoutes(deps),
+    ...externalRoutes(deps),
+    ...settingsRoutes(deps),
+  ]);
   return {
     fetch: async (request) => {
       try {
@@ -114,12 +71,9 @@ export function createApp(deps: AppDeps): { fetch: (request: Request) => Promise
   };
 }
 
-function publicRoutes(deps: AppDeps): Route[] {
-  return [
-    route("GET", "/privacy", () =>
-      new Response(privacyPage(deps.config.ownerName), { headers: { "content-type": "text/html; charset=utf-8" } }),
-    ),
-  ];
+export function todayOr(ctx: Ctx, value: string | undefined): string {
+  if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  return ctx.now().toLocaleDateString("en-CA");
 }
 
 function authRoutes(deps: AppDeps): Route[] {
@@ -181,16 +135,16 @@ function dataRoutes(deps: AppDeps): Route[] {
       json(updateProject(ctx, id!, await readJson<ProjectPatch>(request))),
     ),
     guard("GET", "/api/tasks", (request) => {
-      const status = query(request, "status")?.split(",").filter(Boolean);
-      if (status?.some((s) => !taskStatuses.includes(s as TaskStatus))) fail(400, "Invalid status");
+      const status = parseStatuses(query(request, "status"));
       const essential = query(request, "essential");
       const tasks = listTasks(
         ctx,
         {
-          status: status as TaskStatus[] | undefined,
+          status,
           themeId: query(request, "theme"),
           projectId: query(request, "project"),
           parentId: query(request, "parent"),
+          source: query(request, "source"),
           essential: essential === undefined ? undefined : essential === "1",
         },
         todayOr(ctx, query(request, "today")),
@@ -249,6 +203,40 @@ function captureRoutes(deps: AppDeps): Route[] {
   }
 }
 
+function externalRoutes(deps: AppDeps): Route[] {
+  const { ctx } = deps;
+  const guard = tokenGuard(deps);
+  return [
+    guard("GET", "/api/external/tasks", (request) => {
+      const status = parseStatuses(query(request, "status"));
+      const tasks = listTasks(
+        ctx,
+        {
+          status,
+          source: query(request, "source"),
+          themeId: query(request, "theme"),
+          topLevelOnly: true,
+        },
+        todayOr(ctx, query(request, "today")),
+      );
+      return json(tasks);
+    }),
+    guard("PUT", "/api/external/tasks", async (request) => {
+      const body = await readJson<ExternalTaskInput & { today?: string }>(request);
+      const { task, created } = upsertExternalTask(ctx, body, todayOr(ctx, body.today));
+      return json(task, created ? 201 : 200);
+    }),
+    guard("POST", "/api/external/tasks/complete", async (request) => {
+      const body = await readJson<{ source?: string; sourceRef?: string; today?: string }>(request);
+      return json(completeExternalTask(ctx, body.source ?? "", body.sourceRef ?? "", todayOr(ctx, body.today)));
+    }),
+    guard("POST", "/api/external/tasks/drop", async (request) => {
+      const body = await readJson<{ source?: string; sourceRef?: string }>(request);
+      return json(dropExternalTask(ctx, body.source ?? "", body.sourceRef ?? ""));
+    }),
+  ];
+}
+
 function settingsRoutes(deps: AppDeps): Route[] {
   const { ctx } = deps;
   const guard = sessionGuard(deps);
@@ -272,250 +260,20 @@ function settingsRoutes(deps: AppDeps): Route[] {
   ];
 }
 
-function calendarRoutes(deps: AppDeps): Route[] {
-  const { ctx } = deps;
-  const guard = sessionGuard(deps);
-  const google = () => deps.google ?? fail(503, "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to connect Google Calendar");
-  const account = () => calendarSettings(ctx).account ?? fail(409, "Google Calendar is not connected");
-  return [
-    guard("GET", "/api/google/status", () =>
-      json({ configured: deps.google !== undefined, accounts: connectedAccounts(ctx), settings: calendarSettings(ctx) }),
-    ),
-    guard("GET", "/api/google/connect", (request) =>
-      Response.redirect(authorizationUrl(ctx, google().oauth, query(request, "purpose") === "mail" ? "mail" : "calendar"), 302),
-    ),
-    guard("GET", "/api/google/callback", async (request) => {
-      const params = new URL(request.url).searchParams;
-      try {
-        const { email, purpose } = await completeAuthorization(
-          ctx,
-          google().oauth,
-          { code: params.get("code") ?? undefined, state: params.get("state") ?? undefined, error: params.get("error") ?? undefined },
-          deps.google?.fetch,
-        );
-        if (purpose === "mail") addMailAccount(ctx, email);
-        else saveCalendarSettings(ctx, { account: email, mainCalendarId: calendarSettings(ctx).mainCalendarId ?? email });
-        return Response.redirect(`${deps.config.origin}/#/settings`, 302);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return Response.redirect(`${deps.config.origin}/#/settings?calendarError=${encodeURIComponent(message)}`, 302);
-      }
-    }),
-    guard("DELETE", "/api/google/accounts/:email", (_request, { email }) => {
-      disconnectAccount(ctx, email!);
-      if (calendarSettings(ctx).account === email) saveCalendarSettings(ctx, { account: "" });
-      return json({ ok: true });
-    }),
-    guard("GET", "/api/calendar/calendars", async () => json(await listCalendars(google().api, account()))),
-    guard("PUT", "/api/calendar/settings", async (request) => {
-      const body = await readJson<{ mainCalendarId?: string; sources?: CalendarSource[]; copiesThemeId?: string }>(request);
-      if (body.sources !== undefined && !Array.isArray(body.sources)) fail(400, "Which calendars?");
-      return json(saveCalendarSettings(ctx, { mainCalendarId: body.mainCalendarId, sources: body.sources, copiesThemeId: body.copiesThemeId }));
-    }),
-    guard("GET", "/api/calendar/hidden", () => json(listHiddenEvents(ctx))),
-    guard("POST", "/api/calendar/hidden", async (request) => {
-      const body = await readJson<{ id?: string; title?: string; start?: string }>(request);
-      hideEvent(ctx, { id: body.id ?? "", title: body.title ?? "", start: body.start ?? "" });
-      return json({ ok: true }, 201);
-    }),
-    guard("DELETE", "/api/calendar/hidden/:id", (_request, { id }) => {
-      unhideEvent(ctx, id!);
-      return json({ ok: true });
-    }),
-    guard("POST", "/api/calendar/rules", async (request) => {
-      const body = await readJson<{ title?: string; themeId?: string }>(request);
-      setTitleRule(ctx, body.title ?? "", body.themeId || undefined);
-      return json({ ok: true });
-    }),
-  ];
-}
-
-function planRoutes(deps: AppDeps): Route[] {
-  const { ctx } = deps;
-  const guard = sessionGuard(deps);
-  const planDeps = () => ({ ctx, google: deps.google?.api, choosePlan: deps.choosePlan, parseBudgets: deps.parseBudgets, log: deps.log });
-  return [
-    guard("GET", "/api/today", async (request) =>
-      json(await todayView(planDeps(), todayOr(ctx, query(request, "today")), query(request, "tz") ?? "UTC")),
-    ),
-    guard("POST", "/api/plan", async (request) => {
-      const body = await readJson<Partial<PlanRequest>>(request);
-      return json(
-        await makeDayPlan(planDeps(), {
-          today: todayOr(ctx, body.today),
-          timeZone: body.timeZone ?? "UTC",
-          energy: body.energy ?? "normal",
-          energyNote: body.energyNote,
-          budgets: body.budgets ?? {},
-          openWork: body.openWork ?? {},
-        }),
-      );
-    }),
-    guard("POST", "/api/tasks/:id/today", async (request, { id }) => {
-      const body = await readJson<{ today?: string; pick?: boolean; themeId?: string }>(request);
-      return json(pickForToday(ctx, id!, todayOr(ctx, body.today), { pick: body.pick !== false, themeId: body.themeId || undefined }));
-    }),
-    guard("POST", "/api/tasks/:id/tomorrow", async (request, { id }) =>
-      json(scheduleForTomorrow(ctx, id!, todayOr(ctx, (await optionalJson<{ today?: string }>(request)).today))),
-    ),
-    guard("POST", "/api/tasks/:id/first-step", async (request, { id }) => {
-      const body = await readJson<{ today?: string; title?: string }>(request);
-      return json(splitFirstStep(ctx, id!, todayOr(ctx, body.today), body.title ?? ""), 201);
-    }),
-    guard("POST", "/api/tasks/:id/give-time", async (request, { id }) => {
-      const body = await readJson<{ today?: string; minutes?: number; from?: string }>(request);
-      return json(giveTimeToday(ctx, id!, todayOr(ctx, body.today), Number(body.minutes), body.from || undefined));
-    }),
-    guard("POST", "/api/tasks/:id/move-deadline", async (request, { id }) => {
-      const body = await readJson<{ today?: string; deadline?: string }>(request);
-      return json(moveDeadline(ctx, id!, todayOr(ctx, body.today), body.deadline ?? ""));
-    }),
-    guard("POST", "/api/tasks/:id/let-go", async (request, { id }) =>
-      json(letGo(ctx, id!, todayOr(ctx, (await optionalJson<{ today?: string }>(request)).today))),
-    ),
-    guard("POST", "/api/at-risk/move", async (request) => {
-      const body = await readJson<{ today?: string; moves?: { taskId: string; day: string }[] }>(request);
-      return json(moveAtRisk(ctx, todayOr(ctx, body.today), body.moves ?? []));
-    }),
-    guard("POST", "/api/plan/parse", async (request) => {
-      const body = await readJson<{ text?: string }>(request);
-      return json(await parseMorningNote(planDeps(), body.text ?? ""));
-    }),
-  ];
-}
-
-function eveningRoutes(deps: AppDeps): Route[] {
-  const { ctx } = deps;
-  const guard = sessionGuard(deps);
-  const eveningDeps = () => ({ ctx, suggest: deps.suggest, findLearning: deps.findLearning, log: deps.log });
-  return [
-    guard("GET", "/api/evening", (request) => json(eveningView(ctx, todayOr(ctx, query(request, "date"))))),
-    guard("GET", "/api/evening/pending", (request) => json({ date: pendingEvening(ctx, todayOr(ctx, query(request, "today"))) })),
-    guard("POST", "/api/evening", async (request) => {
-      const body = await readJson<{ date?: string; answers?: Answer[]; timeSpent?: Record<string, number> }>(request);
-      if (!body.date) fail(400, "Which day is this for?");
-      return json(await wrapUpDay(eveningDeps(), body.date, Array.isArray(body.answers) ? body.answers : [], body.timeSpent));
-    }),
-    guard("PUT", "/api/evening/time", async (request) => {
-      const body = await readJson<{ date?: string; timeSpent?: Record<string, number> }>(request);
-      if (!body.date) fail(400, "Which day is this for?");
-      if (!body.timeSpent || typeof body.timeSpent !== "object") fail(400, "How much time did you spend?");
-      return json({ timeSpent: recordTimeSpent(ctx, body.date, body.timeSpent) });
-    }),
-    guard("POST", "/api/evening/time/parse", async (request) => {
-      const body = await readJson<{ text?: string }>(request);
-      return json({ timeSpent: await parseTimeSpent({ ctx, parseBudgets: deps.parseBudgets }, body.text ?? "") });
-    }),
-    guard("GET", "/api/week", (request) => json(weekSummary(ctx, todayOr(ctx, query(request, "date"))))),
-    guard("GET", "/api/suggestions", () => json(listPendingSuggestions(ctx))),
-    guard("POST", "/api/suggestions/:id/apply", async (request, { id }) =>
-      json(applySuggestion(ctx, id!, todayOr(ctx, (await optionalJson<{ today?: string }>(request)).today))),
-    ),
-    guard("POST", "/api/suggestions/:id/dismiss", (_request, { id }) => {
-      dismissSuggestion(ctx, id!);
-      return json({ ok: true });
-    }),
-    guard("GET", "/api/learnings", () => json(listLearnings(ctx))),
-    guard("POST", "/api/learnings", async (request) => {
-      const body = await readJson<{ text?: string }>(request);
-      return json(addLearning(ctx, body.text ?? "", "manual"), 201);
-    }),
-    guard("PATCH", "/api/learnings/:id", async (request, { id }) => {
-      const body = await readJson<{ text?: string }>(request);
-      return json(updateLearning(ctx, id!, body.text ?? ""));
-    }),
-    guard("DELETE", "/api/learnings/:id", (_request, { id }) => {
-      deleteLearning(ctx, id!);
-      return json({ ok: true });
-    }),
-    guard("POST", "/api/transcribe", async (request) => {
-      if (!deps.transcribe) fail(503, "Voice needs OPENAI_API_KEY");
-      const { audio } = await readAudio(request);
-      if (audio.size === 0) fail(400, "The recording is empty");
-      return json({ text: await deps.transcribe(audio) });
-    }),
-  ];
-}
-
-function trainingRoutes(deps: AppDeps): Route[] {
-  const { ctx } = deps;
-  const guard = sessionGuard(deps);
-  return [
-    guard("GET", "/api/training/week", (request) => {
-      const today = todayOr(ctx, query(request, "today"));
-      return json(trainingWeek(ctx, query(request, "date") ?? today, today));
-    }),
-    guard("POST", "/api/training/sessions/:id/move", async (request, { id }) => {
-      const body = await readJson<{ date?: string; today?: string }>(request);
-      const sessions = moveSession(ctx, id!, body.date ?? fail(400, "Which day?"));
-      return json(trainingWeek(ctx, sessions[0]!.date, todayOr(ctx, body.today)));
-    }),
-    guard("PATCH", "/api/training/sessions/:id", async (request, { id }) => {
-      const body = await readJson<{ status?: SessionStatus; travel?: boolean; note?: string; kind?: SessionKind }>(request);
-      return json(updateSession(ctx, id!, body));
-    }),
-    guard("POST", "/api/training/sessions", async (request) => {
-      const body = await readJson<{ date?: string; kind?: SessionKind }>(request);
-      if (!body.date) fail(400, "Which day?");
-      return json(addSession(ctx, body.date, body.kind ?? fail(400, "Which session?")), 201);
-    }),
-    guard("GET", "/api/training/template", () => json({ template: trainingTemplate(ctx), tenK: TEN_K_WEEK })),
-    guard("PUT", "/api/training/template", async (request) => {
-      const body = await readJson<{ template?: TemplateEntry[] }>(request);
-      if (!Array.isArray(body.template)) fail(400, "Which sessions?");
-      return json({ template: setTrainingTemplate(ctx, body.template), tenK: TEN_K_WEEK });
-    }),
-  ];
-}
-
-function mailRoutes(deps: AppDeps): Route[] {
-  const { ctx } = deps;
-  const guard = sessionGuard(deps);
-  return [
-    guard("GET", "/api/mail", () =>
-      json({ configured: deps.google !== undefined, judging: deps.judgeMail !== undefined, settings: mailSettings(ctx), lastRun: lastMailRun(ctx) }),
-    ),
-    guard("PUT", "/api/mail/settings", async (request) => {
-      const body = await readJson<Partial<MailSettings>>(request);
-      if (body.accounts !== undefined && !Array.isArray(body.accounts)) fail(400, "Which mailboxes?");
-      if (body.important !== undefined && !Array.isArray(body.important)) fail(400, "Which people?");
-      return json(saveMailSettings(ctx, body));
-    }),
-    guard("DELETE", "/api/mail/accounts/:email", (_request, { email }) => {
-      removeMailAccount(ctx, email!);
-      return json({ ok: true });
-    }),
-    guard("POST", "/api/mail/check", async (request) => {
-      const body = await optionalJson<{ today?: string }>(request);
-      return json(await runMailCheck({ ctx, api: deps.google?.api, judge: deps.judgeMail, log: deps.log }, todayOr(ctx, body.today)));
-    }),
-  ];
-}
-
-function learningRoutes(deps: AppDeps): Route[] {
-  const { ctx } = deps;
-  const guard = sessionGuard(deps);
-  return [
-    guard("GET", "/api/learning", () => json(listLearning(ctx))),
-    guard("POST", "/api/learning", async (request) => {
-      const body = await readJson<{ kind?: LearningKind; title?: string; url?: string }>(request);
-      const kind = body.kind ?? fail(400, "Task, book or video?");
-      const title = body.title?.trim() || (kind === "video" && body.url ? await deps.videoTitle?.(body.url.trim()) : undefined);
-      return json(addLearningItem(ctx, { kind, title, url: body.url }), 201);
-    }),
-    guard("POST", "/api/learning/:id/book", async (request, { id }) => {
-      const body = await readJson<{ status?: BookStatus; today?: string }>(request);
-      return json(setBookStatus(ctx, id!, body.status ?? fail(400, "Which status?"), todayOr(ctx, body.today)));
-    }),
-  ];
-}
-
 function sessionGuard(deps: AppDeps) {
   return (method: string, path: string, handler: Handler): Route =>
     route(method, path, (request, params) => {
       if (!hasValidSession(deps.ctx, request)) fail(401, "Not logged in");
       const origin = request.headers.get("origin");
       if (method !== "GET" && origin && origin !== deps.config.origin) fail(403, "Cross-origin request blocked");
+      return handler(request, params);
+    });
+}
+
+function tokenGuard(deps: AppDeps) {
+  return (method: string, path: string, handler: Handler): Route =>
+    route(method, path, (request, params) => {
+      if (!hasValidApiToken(deps.ctx, request)) fail(401, "Invalid token");
       return handler(request, params);
     });
 }
@@ -528,9 +286,10 @@ function query(request: Request, name: string): string | undefined {
   return new URL(request.url).searchParams.get(name) ?? undefined;
 }
 
-export function todayOr(ctx: Ctx, value: string | undefined): string {
-  if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-  return ctx.now().toLocaleDateString("en-CA");
+function parseStatuses(value: string | undefined): TaskStatus[] | undefined {
+  const status = value?.split(",").filter(Boolean);
+  if (status?.some((s) => !taskStatuses.includes(s as TaskStatus))) fail(400, "Invalid status");
+  return status as TaskStatus[] | undefined;
 }
 
 async function optionalJson<T extends object>(request: Request): Promise<Partial<T>> {

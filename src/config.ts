@@ -10,9 +10,6 @@ export type Config = {
   openaiApiKey?: string;
   transcribeModel: string;
   todoistApiToken?: string;
-  planningModel: string;
-  googleClientId?: string;
-  googleClientSecret?: string;
 };
 
 export function readConfig(env: Record<string, string | undefined>): Config {
@@ -29,9 +26,6 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     openaiApiKey: present(env.OPENAI_API_KEY),
     transcribeModel: present(env.HUM_TRANSCRIBE_MODEL) ?? "whisper-1",
     todoistApiToken: present(env.TODOIST_API_TOKEN),
-    planningModel: present(env.HUM_PLANNING_MODEL) ?? "claude-opus-5-5",
-    googleClientId: present(env.GOOGLE_CLIENT_ID),
-    googleClientSecret: present(env.GOOGLE_CLIENT_SECRET),
   };
 }
 

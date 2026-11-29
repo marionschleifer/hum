@@ -1,12 +1,12 @@
 # Hum
 
-Marion's personal AI-assisted planner. Requirements live in `SPEC.md`. Read it before changing behavior.
+Marion's personal task tracker and central urgency hub. Requirements live in `SPEC.md`. Read it before changing behavior. Upcoming companion projects live in `docs/projects.md`.
 
 ## Stack
 
 - Bun + TypeScript, ES2022, ESM.
 - SQLite via `bun:sqlite`.
-- Claude API for planning and drafting, OpenAI Whisper for transcription.
+- Claude API for capture structuring, OpenAI Whisper for voice transcription.
 - Prefer Bun and web built-ins. Ask Marion before adding any dependency.
 
 ## Commands
@@ -32,9 +32,7 @@ Marion's personal AI-assisted planner. Requirements live in `SPEC.md`. Read it b
 ## Safety rules
 
 - Secrets only in environment variables. Never commit them, never ask Marion to paste them into chat.
-- Hum never sends email. Never request the Gmail send scope.
-- Calendars are read-only.
-- The AI never acts on anything for Accounto. It only schedules.
+- The AI never acts on anything for Accounto. It only stores and categorizes tasks.
 - Never read or investigate anything in `~/accounto`, including its Claude memory folder. Accounto sessions add tasks to Hum through `bun run add` (see SPEC.md), never the other way round.
 - When the AI is unsure about a theme or priority, the task goes to the inbox unassigned.
-- Ask Marion before: creating the GitHub repo, adding a dependency, choosing a host, or anything that costs money.
+- Ask Marion before: creating a GitHub repo, adding a dependency, choosing a host, or anything that costs money.

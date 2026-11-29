@@ -1,4 +1,4 @@
-import { addDays } from "../calendar/time.ts";
+import { addDays } from "./dates.ts";
 
 export type DateGroup<T> = { label: string; tasks: T[] };
 

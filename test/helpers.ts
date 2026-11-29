@@ -1,6 +1,5 @@
 import type { Ctx } from "../src/context.ts";
 import { openDatabase } from "../src/db/open.ts";
-import { setTrainingTemplate, TEN_K_WEEK } from "../src/training/training.ts";
 
 type TestCtx = Ctx & { advance: (ms: number) => void };
 
@@ -33,5 +32,4 @@ function useMarionsInstall(ctx: Ctx): void {
       ('personal', 'Personal', '#2a9d8f', 4, 0),
       ('exercise', 'Exercise', '#e76f51', 5, 0);
   `);
-  setTrainingTemplate(ctx, TEN_K_WEEK);
 }

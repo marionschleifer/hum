@@ -193,4 +193,16 @@ describe("listTasks", () => {
     createTask(ctx, { title: "C", parentId: parent.id, source: "manual" });
     expect(listTasks(ctx, { topLevelOnly: true }).map((t) => t.id)).toEqual([parent.id]);
   });
+
+  it("keeps legacy non-task rows in sqlite without returning them in task lists", () => {
+    const ctx = testCtx();
+    const task = createTask(ctx, { title: "Regular task", themeId: "personal", url: "https://example.com/a", source: "manual" });
+    ctx.db.exec(
+      `INSERT INTO tasks (id, title, theme_id, status, kind, url, source, created_at, updated_at)
+       VALUES ('book-1', 'Dune', 'personal', 'open', 'book', NULL, 'manual', '2026-10-17T08:00:00Z', '2026-10-17T08:00:00Z')`,
+    );
+    expect(listTasks(ctx, { status: ["open"] }).map((t) => t.id)).toEqual([task.id]);
+    expect(task.url).toBe("https://example.com/a");
+    expect(() => createTask(ctx, { title: "Bad link", url: "javascript:alert(1)", source: "manual" })).toThrow("Invalid URL");
+  });
 });

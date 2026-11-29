@@ -12,12 +12,13 @@ export const sizes = ["S", "M", "L"] as const;
 export type Size = (typeof sizes)[number];
 export const stakesLevels = ["high", "low"] as const;
 export type Stakes = (typeof stakesLevels)[number];
-export type TaskSource = "quick_add" | "manual" | "voice" | "shortcut" | "cli" | "todoist" | "gmail" | "mcp";
+export type TaskSource = string;
 
 export type Task = {
   id: string;
   title: string;
   notes?: string;
+  url?: string;
   parentId?: string;
   themeId?: string;
   projectId?: string;
@@ -46,6 +47,7 @@ export type Task = {
 export type TaskInput = {
   title: string;
   notes?: string;
+  url?: string;
   parentId?: string;
   themeId?: string;
   projectId?: string;
@@ -68,6 +70,7 @@ export type TaskInput = {
 export type TaskPatch = {
   title?: string;
   notes?: string;
+  url?: string;
   themeId?: string;
   projectId?: string;
   status?: "inbox" | "open";
@@ -90,11 +93,14 @@ export type TaskFilter = {
   projectId?: string;
   parentId?: string;
   essential?: boolean;
+  source?: string;
   topLevelOnly?: boolean;
 };
 
 export function createTask(ctx: Ctx, input: TaskInput): Task {
   const title = requireTitle(input.title);
+  const source = checkSource(input.source);
+  const url = input.url ? checkUrl(input.url) : undefined;
   const parent = input.parentId ? requireParent(ctx, input.parentId) : undefined;
   const placement = parent
     ? { themeId: parent.themeId, projectId: parent.projectId }
@@ -106,15 +112,16 @@ export function createTask(ctx: Ctx, input: TaskInput): Task {
   const id = ctx.newId();
   ctx.db
     .query(
-      `INSERT INTO tasks (id, title, notes, parent_id, theme_id, project_id, status, essential, priority, size,
+      `INSERT INTO tasks (id, title, notes, url, parent_id, theme_id, project_id, status, essential, priority, size,
          size_confirmed, deadline, deadline_fixed, stakes, recurrence, labels, first_on, not_before, source, source_ref, created_at, updated_at)
-       VALUES ($id, $title, $notes, $parent, $theme, $project, $status, $essential, $priority, $size,
+       VALUES ($id, $title, $notes, $url, $parent, $theme, $project, $status, $essential, $priority, $size,
          $sizeConfirmed, $deadline, $deadlineFixed, $stakes, $recurrence, $labels, $firstOn, $notBefore, $source, $sourceRef, $now, $now)`,
     )
     .run({
       id,
       title,
       notes: blankToUndefined(input.notes) ?? null,
+      url: url ?? null,
       parent: parent?.id ?? null,
       theme: placement.themeId ?? null,
       project: placement.projectId ?? null,
@@ -130,8 +137,8 @@ export function createTask(ctx: Ctx, input: TaskInput): Task {
       labels: JSON.stringify(cleanLabels(input.labels)),
       firstOn: input.firstOn ? checkDate(input.firstOn) : null,
       notBefore: input.notBefore ? checkDate(input.notBefore) : null,
-      source: input.source,
-      sourceRef: input.sourceRef ?? null,
+      source,
+      sourceRef: blankToUndefined(input.sourceRef) ?? null,
       now,
     });
   return getTask(ctx, id)!;
@@ -142,8 +149,15 @@ export function getTask(ctx: Ctx, id: string): Task | undefined {
   return row ? toTask(row) : undefined;
 }
 
+export function getTaskBySourceRef(ctx: Ctx, source: string, sourceRef: string): Task | undefined {
+  const row = ctx.db
+    .query<Row, [string, string]>("SELECT * FROM tasks WHERE source = ? AND source_ref = ? AND kind = 'task'")
+    .get(source, sourceRef);
+  return row ? toTask(row) : undefined;
+}
+
 export function listTasks(ctx: Ctx, filter: TaskFilter = {}, today?: string): Task[] {
-  const clauses: string[] = [];
+  const clauses: string[] = ["kind = 'task'"];
   const params: Record<string, string | number> = {};
   if (filter.status?.length) {
     const names = filter.status.map((status, i) => {
@@ -168,8 +182,12 @@ export function listTasks(ctx: Ctx, filter: TaskFilter = {}, today?: string): Ta
     clauses.push("essential = $essential");
     params.essential = filter.essential ? 1 : 0;
   }
+  if (filter.source) {
+    clauses.push("source = $source");
+    params.source = filter.source;
+  }
   if (filter.topLevelOnly) clauses.push("parent_id IS NULL");
-  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const where = `WHERE ${clauses.join(" AND ")}`;
   const tasks = ctx.db
     .query<Row, Record<string, string | number>>(
       `SELECT * FROM tasks ${where}
@@ -188,6 +206,7 @@ export function updateTask(ctx: Ctx, id: string, patch: TaskPatch): Task {
   }
   const placement = nextPlacement(ctx, task, patch);
   const status = nextStatus(task, patch, placement.themeId);
+  const url = patch.url === undefined ? task.url : patch.url.trim() === "" ? undefined : checkUrl(patch.url);
   const size = patch.size === undefined ? task.size : patch.size === "" ? undefined : checkSize(patch.size);
   const sizeConfirmed = size === undefined ? false : (patch.sizeConfirmed ?? (patch.size ? true : task.sizeConfirmed));
   const recurrence =
@@ -199,7 +218,7 @@ export function updateTask(ctx: Ctx, id: string, patch: TaskPatch): Task {
   ctx.db.transaction(() => {
     ctx.db
       .query(
-        `UPDATE tasks SET title = $title, notes = $notes, theme_id = $theme, project_id = $project, status = $status,
+        `UPDATE tasks SET title = $title, notes = $notes, url = $url, theme_id = $theme, project_id = $project, status = $status,
            essential = $essential, priority = $priority, size = $size, size_confirmed = $sizeConfirmed,
            deadline = $deadline, deadline_fixed = $deadlineFixed, stakes = $stakes, recurrence = $recurrence, labels = $labels, not_before = $notBefore,
            first_on = $firstOn, updated_at = $now
@@ -209,6 +228,7 @@ export function updateTask(ctx: Ctx, id: string, patch: TaskPatch): Task {
         id,
         title: patch.title === undefined ? task.title : requireTitle(patch.title),
         notes: (patch.notes === undefined ? task.notes : blankToUndefined(patch.notes)) ?? null,
+        url: url ?? null,
         theme: placement.themeId ?? null,
         project: placement.projectId ?? null,
         status,
@@ -290,6 +310,19 @@ export function restoreTask(ctx: Ctx, id: string): Task {
   return getTask(ctx, id)!;
 }
 
+export function checkDate(day: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) fail(400, "Invalid date");
+  return day;
+}
+
+export function checkUrl(value: string): string {
+  try {
+    const parsed = new URL(value.trim());
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") return parsed.toString();
+  } catch {}
+  return fail(400, "Invalid URL");
+}
+
 function setActive(ctx: Ctx, task: Task, clearColumn: "done_at" | "dropped_at"): void {
   const status: TaskStatus = task.themeId ? "open" : "inbox";
   ctx.db
@@ -362,6 +395,12 @@ function requireTitle(title: string | undefined): string {
   return trimmed;
 }
 
+function checkSource(source: string | undefined): string {
+  const trimmed = source?.trim();
+  if (!trimmed) fail(400, "Source is required");
+  return trimmed;
+}
+
 function checkStakes(stakes: string): Stakes {
   if (!stakesLevels.includes(stakes as Stakes)) fail(400, "Invalid stakes");
   return stakes as Stakes;
@@ -377,11 +416,6 @@ function checkSize(size: string): Size {
   return size as Size;
 }
 
-export function checkDate(day: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) fail(400, "Invalid date");
-  return day;
-}
-
 function cleanLabels(labels: string[] | undefined): string[] {
   return [...new Set((labels ?? []).map((label) => label.trim()).filter(Boolean))];
 }
@@ -395,6 +429,7 @@ function toTask(row: Row): Task {
     id: String(row.id),
     title: String(row.title),
     notes: text(row.notes),
+    url: text(row.url),
     parentId: text(row.parent_id),
     themeId: text(row.theme_id),
     projectId: text(row.project_id),
@@ -408,7 +443,7 @@ function toTask(row: Row): Task {
     stakes: text(row.stakes) as Stakes | undefined,
     recurrence: row.recurrence ? (JSON.parse(String(row.recurrence)) as Recurrence) : undefined,
     labels: JSON.parse(String(row.labels)) as string[],
-    source: row.source as TaskSource,
+    source: String(row.source),
     sourceRef: text(row.source_ref),
     postponeCount: Number(row.postpone_count),
     firstOn: text(row.first_on),

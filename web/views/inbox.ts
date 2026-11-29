@@ -9,30 +9,15 @@ export async function renderInbox(root: HTMLElement): Promise<void> {
     root,
     h("header", { class: "page" }, h("h1", {}, "Inbox"), h("span", { class: "muted" }, `${tasks.length} to sort`)),
     tasks.length === 0
-      ? h("div", { class: "card" }, h("div", { class: "empty" }, "All sorted. Unsorted items are never planned."))
-      : h("div", { class: "card" }, tasks.map((task) => inboxRow(task))),
+      ? h("div", { class: "card" }, h("div", { class: "empty" }, "Inbox is clear."))
+      : h("div", { class: "card" }, tasks.map((task) => taskRow(task, { extra: sortButtons(task) }))),
   );
 }
 
-function inboxRow(task: Task): HTMLElement {
-  const state = { forToday: false };
-  const buttons = h("div");
-  const render = () => mount(buttons, sortButtons(task, state.forToday));
-  render();
-  return taskRow(task, {
-    extra: buttons,
-    onToday: () => {
-      state.forToday = !state.forToday;
-      render();
-    },
-  });
-}
-
-function sortButtons(task: Task, forToday: boolean): HTMLElement {
+function sortButtons(task: Task): HTMLElement {
   return h(
     "div",
     { class: "sort-row", onclick: (event: Event) => event.stopPropagation() },
-    forToday ? h("span", { class: "muted", style: "font-size:13px;align-self:center" }, "Today, in which theme?") : undefined,
     store.themes.map((theme) =>
       h(
         "button",
@@ -41,9 +26,8 @@ function sortButtons(task: Task, forToday: boolean): HTMLElement {
           class: "chip",
           onclick: async () => {
             try {
-              if (forToday) await tasksApi.pickToday(task.id, true, theme.id);
-              else await tasksApi.update(task.id, { themeId: theme.id });
-              toast(forToday ? `Added to today in ${theme.name}` : `Moved to ${theme.name}`);
+              await tasksApi.update(task.id, { themeId: theme.id });
+              toast(`Moved to ${theme.name}`);
               await refresh();
             } catch (error) {
               toast((error as Error).message, "error");

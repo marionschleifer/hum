@@ -26,6 +26,7 @@ function taskForm(task: Task & { subtasks: Task[] }, close: () => void): HTMLEle
   };
 
   const title = h("input", { type: "text", value: task.title, required: true, "aria-label": "Title" });
+  const url = h("input", { type: "url", value: task.url ?? "", placeholder: "https://...", "aria-label": "Link" });
   const notes = h("textarea", { "aria-label": "Notes", placeholder: "Notes" }, task.notes ?? "");
   const theme = h(
     "select",
@@ -158,6 +159,7 @@ function taskForm(task: Task & { subtasks: Task[] }, close: () => void): HTMLEle
     event.preventDefault();
     const patch: Record<string, unknown> = {
       title: title.value,
+      url: url.value,
       notes: notes.value,
       priority: draft.priority,
       deadline: deadline.value,
@@ -202,9 +204,10 @@ function taskForm(task: Task & { subtasks: Task[] }, close: () => void): HTMLEle
     field("Deadline", deadline),
     field("Deadline type", segmented(["soft", "fixed"], () => draft.deadlineFixed, (v) => (draft.deadlineFixed = v))),
     field("Stakes", segmented(["high", "", "low"], () => draft.stakes, (v) => (draft.stakes = v as Task["stakes"] | ""), { "": "Normal" })),
-    field("Snooze until (not planned before this day)", notBefore),
+    field("Snooze until", notBefore),
     h("label", { class: "row", style: "margin-bottom:14px;flex-wrap:nowrap" }, essential, h("span", {}, "Essential")),
     field("Repeats", h("div", { style: "display:grid;gap:8px" }, recurrenceMode, recurrenceDetail)),
+    field("Link", url),
     field("Notes", notes),
     field("Labels", labels),
     !isSub &&

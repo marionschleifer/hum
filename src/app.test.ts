@@ -36,72 +36,6 @@ async function loggedIn(overrides: Partial<AppDeps> = {}) {
   return { ...env, as, authenticator, cookie };
 }
 
-describe("mail", () => {
-  it("connects a mailbox, saves its theme and the stakes, and runs the check on demand", async () => {
-    const oauth = { clientId: "id", clientSecret: "secret", redirectUri: `${origin}/api/google/callback` };
-    const googleFetch = (async (url: string) =>
-      url.includes("oauth2.googleapis.com")
-        ? Response.json({ access_token: "a", refresh_token: "r", scope: "https://www.googleapis.com/auth/gmail.readonly" })
-        : Response.json({ emailAddress: "me@blossom.example" })) as typeof fetch;
-    const api = { get: async <T>() => ({ threads: [] }) as T };
-    const { as, ctx } = await loggedIn({ google: { oauth, api, fetch: googleFetch } });
-    const consent = new URL((await as("GET", "/api/google/connect?purpose=mail")).headers.get("location")!);
-    expect(consent.searchParams.get("scope")).toBe("https://www.googleapis.com/auth/gmail.readonly");
-    await as("GET", `/api/google/callback?code=abc&state=${consent.searchParams.get("state")}`);
-    expect((await as("GET", "/api/mail")).body.settings.accounts).toEqual([{ email: "me@blossom.example" }]);
-    expect((await as("GET", "/api/google/status")).body.settings.account).toBeUndefined();
-    const saved = await as("PUT", "/api/mail/settings", { accounts: [{ email: "me@blossom.example", themeId: "code-blossom" }], stakes: "funding" });
-    expect(saved.body).toMatchObject({ accounts: [{ email: "me@blossom.example", themeId: "code-blossom" }], stakes: "funding" });
-    const run = await as("POST", "/api/mail/check", { today: "2026-10-17" });
-    expect(run.body.accounts).toEqual([{ email: "me@blossom.example", checked: 0, created: 0, closed: 0 }]);
-    expect((await as("GET", "/api/mail")).body.lastRun.accounts).toHaveLength(1);
-    expect((await as("DELETE", "/api/mail/accounts/me%40blossom.example")).status).toBe(200);
-    expect((await as("GET", "/api/mail")).body.settings.accounts).toEqual([]);
-    expect(ctx).toBeDefined();
-  });
-});
-
-describe("learning", () => {
-  it("adds items, fills a video's title from YouTube, moves books and lists it all", async () => {
-    const env = setup({ videoTitle: async (url) => (url.includes("youtu") ? "How SQLite works" : undefined) });
-    env.ctx.db.exec("INSERT INTO themes (id, name, color, sort_order, is_accounto) VALUES ('learning', 'Learning', '#e9a23b', 6, 0)");
-    const authenticator = await createFakeAuthenticator("localhost", origin);
-    const options = await env.call("POST", "/api/auth/register/options", { setupToken: "let-me-in" });
-    const verified = await env.call("POST", "/api/auth/register/verify", { setupToken: "let-me-in", credential: await authenticator.register(options.body.challenge) });
-    const cookie = verified.headers.get("set-cookie")!.split(";")[0]!;
-    const as = (method: string, path: string, body?: unknown) => env.call(method, path, body, { cookie });
-    const video = await as("POST", "/api/learning", { kind: "video", url: "https://youtu.be/abc" });
-    expect(video.status).toBe(201);
-    expect(video.body).toMatchObject({ kind: "video", title: "How SQLite works" });
-    const book = (await as("POST", "/api/learning", { kind: "book", title: "Dune" })).body;
-    expect((await as("POST", `/api/learning/${book.id}/book`, { status: "reading", today: "2026-11-17" })).body.reading).toBe(true);
-    const list = (await as("GET", "/api/learning")).body;
-    expect(list.reading.map((i: { title: string }) => i.title)).toEqual(["Dune"]);
-    expect(list.videos.map((i: { url: string }) => i.url)).toEqual(["https://youtu.be/abc"]);
-    expect((await as("POST", "/api/learning", {})).status).toBe(400);
-    expect((await env.call("GET", "/api/learning")).status).toBe(401);
-  });
-});
-
-describe("privacy page", () => {
-  it("is public and says what Hum does with Google data, naming the owner", async () => {
-    const response = (await createApp({ ctx: testCtx(), config: { ...config, ownerName: "Ada" } }).fetch(new Request(`${origin}/privacy`)))!;
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toContain("text/html");
-    const page = await response.text();
-    expect(page).toContain("read-only access to Google Calendar");
-    expect(page).toContain("read-only access to that mailbox");
-    expect(page).toContain("Hum never sends, changes or deletes email");
-    expect(page).toContain("used by Ada alone");
-    expect(page).not.toContain("—");
-  });
-
-  it("escapes the owner's name", async () => {
-    const response = (await createApp({ ctx: testCtx(), config: { ...config, ownerName: "<b>" } }).fetch(new Request(`${origin}/privacy`)))!;
-    expect(await response.text()).toContain("&#60;b&#62;");
-  });
-});
-
 describe("auth", () => {
   it("needs the setup token to register the first passkey", async () => {
     const { call } = setup();
@@ -153,8 +87,8 @@ describe("auth", () => {
 describe("themes, projects and tasks", () => {
   it("runs the inbox workflow over HTTP", async () => {
     const { as } = await loggedIn();
-    const created = await as("POST", "/api/tasks", { title: "Call Anna" });
-    expect(created).toMatchObject({ status: 201, body: { status: "inbox", source: "manual" } });
+    const created = await as("POST", "/api/tasks", { title: "Call Anna", url: "https://example.com/anna" });
+    expect(created).toMatchObject({ status: 201, body: { status: "inbox", source: "manual", url: "https://example.com/anna" } });
     const id = created.body.id;
 
     expect((await as("GET", "/api/tasks?status=inbox")).body.map((t: { id: string }) => t.id)).toEqual([id]);
@@ -245,6 +179,61 @@ describe("capture", () => {
   });
 });
 
+describe("external tasks API", () => {
+  it("requires a bearer token and supports upsert, list, complete and drop", async () => {
+    const { as, call } = await loggedIn();
+    const { body } = await as("POST", "/api/tokens", { label: "code-blossom-social" });
+    const bearer = { authorization: `Bearer ${body.token}` };
+
+    expect((await as("GET", "/api/external/tasks")).status).toBe(401);
+
+    const created = await call(
+      "PUT",
+      "/api/external/tasks",
+      {
+        source: "code-blossom-social",
+        sourceRef: "draft:7",
+        title: "Approve Instagram reel",
+        theme: "Code Blossom",
+        deadline: "2026-12-01",
+        priority: "high",
+        url: "https://social.code-blossom.example/drafts/7",
+      },
+      bearer,
+    );
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ status: "open", themeId: "code-blossom", source: "code-blossom-social", sourceRef: "draft:7" });
+
+    const updated = await call(
+      "PUT",
+      "/api/external/tasks",
+      { source: "code-blossom-social", sourceRef: "draft:7", title: "Approve edited Instagram reel" },
+      bearer,
+    );
+    expect(updated.status).toBe(200);
+    expect(updated.body.id).toBe(created.body.id);
+
+    const listed = await call("GET", "/api/external/tasks?source=code-blossom-social&status=open", undefined, bearer);
+    expect(listed.body.map((t: { id: string }) => t.id)).toEqual([created.body.id]);
+
+    const completed = await call(
+      "POST",
+      "/api/external/tasks/complete",
+      { source: "code-blossom-social", sourceRef: "draft:7", today: "2026-11-29" },
+      bearer,
+    );
+    expect(completed.body.status).toBe("done");
+
+    const dropped = await call(
+      "POST",
+      "/api/external/tasks/drop",
+      { source: "code-blossom-social", sourceRef: "draft:7" },
+      bearer,
+    );
+    expect(dropped.body.status).toBe("dropped");
+  });
+});
+
 describe("Todoist import", () => {
   const fetchTodoist = async () => ({
     projects: [{ id: "p1", name: "Personal" }],
@@ -263,214 +252,5 @@ describe("Todoist import", () => {
   it("explains when the token is missing", async () => {
     const { as } = await loggedIn();
     expect(await as("GET", "/api/import/todoist/preview")).toMatchObject({ status: 503 });
-  });
-});
-
-describe("calendar and planning", () => {
-  const oauth = { clientId: "id", clientSecret: "secret", redirectUri: `${origin}/api/google/callback` };
-  const calendarList = { items: [{ id: "me@example.com", summary: "me@example.com", primary: true }, { id: "train", summary: "Training plan" }] };
-  const googleFetch = (async (url: string) =>
-    url.includes("oauth2.googleapis.com")
-      ? Response.json({ access_token: "a", refresh_token: "r", scope: "https://www.googleapis.com/auth/calendar.readonly" })
-      : Response.json(calendarList)) as typeof fetch;
-  const api = { get: async <T>(_email: string, url: string) => (url.includes("calendarList") ? calendarList : { items: [] }) as T };
-  const google = { oauth, api, fetch: googleFetch };
-
-  it("connects Google Calendar through the consent redirect", async () => {
-    const { as } = await loggedIn({ google });
-    expect((await as("GET", "/api/google/status")).body).toMatchObject({ configured: true, accounts: [] });
-    const connect = await as("GET", "/api/google/connect");
-    expect(connect.status).toBe(302);
-    const consent = new URL(connect.headers.get("location")!);
-    expect(consent.hostname).toBe("accounts.google.com");
-
-    const callback = await as("GET", `/api/google/callback?code=abc&state=${consent.searchParams.get("state")}`);
-    expect(callback.status).toBe(302);
-    expect(callback.headers.get("location")).toBe(`${origin}/#/settings`);
-    expect((await as("GET", "/api/google/status")).body.settings).toEqual({ account: "me@example.com", mainCalendarId: "me@example.com" });
-
-    expect((await as("GET", "/api/calendar/calendars")).body.map((c: { summary: string }) => c.summary)).toEqual([
-      "me@example.com",
-      "Training plan",
-    ]);
-    expect((await as("PUT", "/api/calendar/settings", { mainCalendarId: "me@example.com" })).body.mainCalendarId).toBe("me@example.com");
-    const sources = [{ calendarId: "me@example.com" }, { calendarId: "reclaim", themeId: "accounto" }];
-    expect((await as("PUT", "/api/calendar/settings", { sources })).body.sources).toEqual(sources);
-    expect((await as("PUT", "/api/calendar/settings", { sources: [{ calendarId: "x", themeId: "nope" }] })).status).toBe(400);
-    expect((await as("PUT", "/api/calendar/settings", { sources: "all" })).status).toBe(400);
-    expect((await as("PUT", "/api/calendar/settings", { copiesThemeId: "accounto" })).body.copiesThemeId).toBe("accounto");
-    expect((await as("POST", "/api/calendar/rules", { title: "Weekly sync", themeId: "accounto" })).status).toBe(200);
-    expect((await as("POST", "/api/calendar/hidden", { id: "e1", title: "Geburi Vera", start: "2026-11-04" })).status).toBe(201);
-    expect((await as("GET", "/api/calendar/hidden")).body).toMatchObject([{ id: "e1", title: "Geburi Vera" }]);
-    expect((await as("DELETE", "/api/calendar/hidden/e1")).status).toBe(200);
-
-    await as("DELETE", "/api/google/accounts/me@example.com");
-    expect((await as("GET", "/api/google/status")).body.accounts).toEqual([]);
-  });
-
-  it("sends Google errors back to settings", async () => {
-    const { as } = await loggedIn({ google });
-    const callback = await as("GET", "/api/google/callback?error=access_denied");
-    expect(callback.headers.get("location")).toContain("/#/settings?calendarError=");
-  });
-
-  it("explains when Google is not configured", async () => {
-    const { as } = await loggedIn();
-    expect((await as("GET", "/api/google/connect")).status).toBe(503);
-    expect((await as("GET", "/api/google/status")).body.configured).toBe(false);
-  });
-
-  it("plans the day and shows it", async () => {
-    const { as } = await loggedIn();
-    await as("POST", "/api/tasks", { title: "Workflow x", themeId: "accounto", size: "M" });
-    const before = await as("GET", "/api/today?today=2026-10-17&tz=Europe/Zurich");
-    expect(before.body).toMatchObject({ date: "2026-10-17", connected: false });
-    expect(before.body.plan).toBeUndefined();
-    const plan = await as("POST", "/api/plan", {
-      today: "2026-10-17",
-      timeZone: "Europe/Zurich",
-      energy: "normal",
-      budgets: { accounto: 60 },
-    });
-    expect(plan.status).toBe(200);
-    const accounto = plan.body.plan.themes.find((t: { themeId: string }) => t.themeId === "accounto");
-    expect(accounto.items.map((i: { task: { title: string } }) => i.task.title)).toEqual(["Workflow x"]);
-  });
-
-  it("picks a task for today", async () => {
-    const { as } = await loggedIn();
-    const task = (await as("POST", "/api/tasks", { title: "Call the vet" })).body;
-    expect((await as("POST", `/api/tasks/${task.id}/today`, { today: "2026-10-17" })).status).toBe(400);
-    const picked = await as("POST", `/api/tasks/${task.id}/today`, { today: "2026-10-17", themeId: "personal" });
-    expect(picked.body).toMatchObject({ firstOn: "2026-10-17", themeId: "personal" });
-    expect((await as("POST", `/api/tasks/${task.id}/today`, { today: "2026-10-17", pick: false })).body.firstOn).toBeUndefined();
-  });
-
-  it("acts on deadlines at risk", async () => {
-    const { as } = await loggedIn();
-    const grant = (await as("POST", "/api/tasks", { title: "Grant", themeId: "personal", deadline: "2026-10-18" })).body;
-    const tomorrow = await as("POST", `/api/tasks/${grant.id}/tomorrow`, { today: "2026-10-17" });
-    expect(tomorrow.body).toMatchObject({ task: { firstOn: "2026-10-18" }, noBuffer: true });
-    const step = await as("POST", `/api/tasks/${grant.id}/first-step`, { today: "2026-10-17", title: "Open the form" });
-    expect(step).toMatchObject({ status: 201, body: { title: "Open the form", size: "S", firstOn: "2026-10-17" } });
-    const moved = await as("POST", "/api/at-risk/move", { today: "2026-10-17", moves: [{ taskId: grant.id, day: "2026-10-19" }] });
-    expect(moved.body).toMatchObject([{ firstOn: "2026-10-19" }]);
-    expect((await as("POST", "/api/at-risk/move", { today: "2026-10-17", moves: [] })).status).toBe(400);
-  });
-
-  it("gives time, moves soft deadlines and lets deadlines go", async () => {
-    const { as } = await loggedIn();
-    await as("POST", "/api/plan", { today: "2026-10-17", energy: "normal", budgets: { accounto: 60 } });
-    const soft = (await as("POST", "/api/tasks", { title: "Chanel", themeId: "personal", deadline: "2026-10-19", stakes: "high" })).body;
-    const fixed = (await as("POST", "/api/tasks", { title: "Grant", themeId: "personal", deadline: "2026-10-18", deadlineFixed: true })).body;
-    expect(soft.stakes).toBe("high");
-    expect(fixed.deadlineFixed).toBe(true);
-    expect((await as("POST", `/api/tasks/${fixed.id}/move-deadline`, { today: "2026-10-17", deadline: "2026-10-25" })).status).toBe(409);
-    expect((await as("POST", `/api/tasks/${soft.id}/move-deadline`, { today: "2026-10-17", deadline: "2026-10-25" })).body.deadline).toBe("2026-10-25");
-    expect((await as("POST", `/api/tasks/${fixed.id}/give-time`, { today: "2026-10-17", minutes: 30, from: "accounto" })).body.firstOn).toBe("2026-10-17");
-    expect((await as("POST", `/api/tasks/${soft.id}/let-go`, { today: "2026-10-17" })).status).toBe(200);
-    expect((await as("GET", "/api/today?today=2026-10-17&tz=UTC")).body.warnings).toEqual([]);
-  });
-
-  it("plans with open work", async () => {
-    const { as } = await loggedIn();
-    const view = (await as("POST", "/api/plan", { today: "2026-10-17", energy: "normal", budgets: { accounto: 120 }, openWork: { accounto: 45 } })).body;
-    expect(view.plan.openWork).toEqual({ accounto: 45 });
-    expect(view.plan.themes.find((t: { themeId: string }) => t.themeId === "accounto")).toMatchObject({ openMinutes: 45, available: 75 });
-  });
-
-  it("parses a spoken morning note", async () => {
-    const { as } = await loggedIn({ parseBudgets: async () => ({ budgets: [{ theme: "hvnly", minutes: 90 }] }) });
-    expect((await as("POST", "/api/plan/parse", { text: "hvnly an hour and a half" })).body).toEqual({ budgets: { hvnly: 90 } });
-  });
-});
-
-describe("time spent", () => {
-  it("records it with the wrap-up, edits it later, reads it from words and sums up the week", async () => {
-    const { as } = await loggedIn({
-      parseBudgets: async (_text: string, _themes: string[], kind?: string) =>
-        kind === "spent" ? { budgets: [{ theme: "Accounto", minutes: 330 }] } : { budgets: [] },
-    });
-    await as("POST", "/api/plan", { today: "2026-10-19", energy: "normal", budgets: { accounto: 360 }, openWork: { accounto: 60 } });
-    expect((await as("GET", "/api/evening?date=2026-10-19")).body.time.themes[0]).toEqual({ themeId: "accounto", budget: 360, openMinutes: 60 });
-    expect((await as("POST", "/api/evening/time/parse", { text: "accounto five and a half" })).body).toEqual({ timeSpent: { accounto: 330 } });
-    expect((await as("POST", "/api/evening", { date: "2026-10-19", answers: [], timeSpent: { accounto: 330 } })).status).toBe(200);
-    expect((await as("PUT", "/api/evening/time", { date: "2026-10-19", timeSpent: { accounto: 300 } })).body).toEqual({ timeSpent: { accounto: 300 } });
-    expect((await as("PUT", "/api/evening/time", { date: "2026-10-19" })).status).toBe(400);
-    const week = (await as("GET", "/api/week?date=2026-10-21")).body;
-    expect(week.totals.find((t: { themeId: string }) => t.themeId === "accounto")).toMatchObject({ budget: 360, spent: 300, recordedDays: 1 });
-  });
-});
-
-describe("evening", () => {
-  it("wraps up a planned day and handles suggestions and learnings", async () => {
-    const { as } = await loggedIn();
-    const task = (await as("POST", "/api/tasks", { title: "Tidy cellar", themeId: "personal", size: "S" })).body;
-    const days = ["2026-10-17", "2026-10-18", "2026-10-19"];
-    for (const day of days) {
-      await as("POST", "/api/plan", { today: day, timeZone: "Europe/Zurich", energy: "normal", budgets: { personal: 60 } });
-      expect((await as("GET", `/api/evening?date=${day}`)).body.items.map((i: { task: { id: string } }) => i.task.id)).toEqual([task.id]);
-      const wrapped = await as("POST", "/api/evening", { date: day, answers: [{ taskId: task.id, reason: "no_time" }] });
-      expect(wrapped.status).toBe(200);
-    }
-    const [suggestion] = (await as("GET", "/api/suggestions")).body;
-    expect(suggestion).toMatchObject({ action: "do_first", task: { title: "Tidy cellar" } });
-    expect((await as("POST", `/api/suggestions/${suggestion.id}/apply`, { today: "2026-10-20" })).body.firstOn).toBe("2026-10-20");
-
-    const learning = (await as("POST", "/api/learnings", { text: "Cellar tasks wait for rainy days." })).body;
-    expect((await as("PATCH", `/api/learnings/${learning.id}`, { text: "Cellar on rainy days." })).body.text).toBe("Cellar on rainy days.");
-    expect((await as("GET", "/api/learnings")).body).toHaveLength(1);
-    await as("DELETE", `/api/learnings/${learning.id}`);
-    expect((await as("GET", "/api/learnings")).body).toEqual([]);
-  });
-
-  it("finds a skipped evening for the morning", async () => {
-    const { as } = await loggedIn();
-    await as("POST", "/api/plan", { today: "2026-10-16", timeZone: "Europe/Zurich", energy: "normal", budgets: {} });
-    expect((await as("GET", "/api/evening/pending?today=2026-10-17")).body).toEqual({ date: "2026-10-16" });
-    expect((await as("POST", "/api/evening", { answers: [] })).status).toBe(400);
-  });
-
-  it("transcribes voice for evening notes", async () => {
-    const { as } = await loggedIn({ transcribe: async () => "waiting for the landlord" });
-    const form = new FormData();
-    form.append("audio", new Blob(["abc"]), "note.m4a");
-    expect((await as("POST", "/api/transcribe", form)).body).toEqual({ text: "waiting for the landlord" });
-  });
-});
-
-describe("training", () => {
-  it("shows the week, moves sessions and updates their status", async () => {
-    const { as } = await loggedIn();
-    const week = (await as("GET", "/api/training/week?date=2026-10-21&today=2026-10-19")).body;
-    expect(week.monday).toBe("2026-10-19");
-    const intervals = week.sessions.find((s: { kind: string }) => s.kind === "intervals");
-    const moved = (await as("POST", `/api/training/sessions/${intervals.id}/move`, { date: "2026-10-22", today: "2026-10-19" })).body;
-    expect(moved.sessions.map((s: { date: string; title: string }) => `${s.date.slice(8)} ${s.title}`)).toContain("22 Intervals");
-    expect((await as("PATCH", `/api/training/sessions/${intervals.id}`, { status: "done" })).body.status).toBe("done");
-    expect((await as("POST", `/api/training/sessions/${intervals.id}/move`, {})).status).toBe(400);
-  });
-
-  it("changes a session's kind and adds one to an empty day", async () => {
-    const { as } = await loggedIn();
-    const week = (await as("GET", "/api/training/week?date=2026-10-19&today=2026-10-19")).body;
-    const long = week.sessions.find((s: { kind: string }) => s.kind === "long");
-    expect((await as("PATCH", `/api/training/sessions/${long.id}`, { kind: "easy" })).body).toMatchObject({ kind: "easy", minMinutes: 40 });
-    const saturday = week.sessions.find((s: { kind: string }) => s.kind === "rest");
-    await as("PATCH", `/api/training/sessions/${saturday.id}`, { kind: "strength" });
-    expect((await as("POST", "/api/training/sessions", { date: "2026-10-19", kind: "easy" })).status).toBe(409);
-    expect((await as("POST", "/api/training/sessions", { kind: "easy" })).status).toBe(400);
-  });
-
-  it("reads and replaces the template, and offers the 10k week", async () => {
-    const { as, call } = await loggedIn();
-    const current = (await as("GET", "/api/training/template")).body;
-    expect(current.template.map((e: { kind: string }) => e.kind)).toContain("long");
-    expect(current.tenK).toEqual(current.template);
-    const saved = await as("PUT", "/api/training/template", { template: [{ day: 2, kind: "easy", minMinutes: 30 }] });
-    expect(saved.body.template).toEqual([{ day: 2, kind: "easy", minMinutes: 30 }]);
-    expect((await as("PUT", "/api/training/template", { template: [{ day: 9, kind: "easy" }] })).status).toBe(400);
-    expect((await as("PUT", "/api/training/template", {})).status).toBe(400);
-    expect((await call("GET", "/api/training/template")).status).toBe(401);
   });
 });

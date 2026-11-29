@@ -1,7 +1,6 @@
 import type { ImportPreview, ImportSummary, ImportTarget } from "../../src/import/todoist.ts";
-import { api, eveningApi, planApi, trainingApi, type TemplateEntry, type Theme } from "../api.ts";
+import { api, type Theme } from "../api.ts";
 import { h, mount, toast } from "../dom.ts";
-import { mailSection } from "../components/mail-settings.ts";
 import { registerPasskey } from "../passkey.ts";
 import { refresh, store } from "../state.ts";
 
@@ -17,16 +16,8 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
     h("header", { class: "page" }, h("h1", {}, "Settings")),
     h("h2", {}, "Themes"),
     themesSection(),
-    h("h2", {}, "Calendar"),
-    calendarSection(),
-    h("h2", {}, "Training week"),
-    trainingTemplateSection(),
-    h("h2", {}, "Mail follow-ups"),
-    mailSection(),
-    h("h2", {}, "Learnings"),
-    learningsSection(),
-    h("h2", {}, "iOS Shortcut"),
-    shortcutSection(tokens),
+    h("h2", {}, "API tokens & integrations"),
+    tokensSection(tokens),
     h("h2", {}, "Passkeys"),
     h(
       "div",
@@ -70,302 +61,6 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
       ),
     ),
   );
-}
-
-type GoogleStatus = {
-  configured: boolean;
-  accounts: { email: string; connectedAt: string }[];
-  settings: { account?: string; mainCalendarId?: string; sources?: { calendarId: string; themeId?: string }[]; copiesThemeId?: string };
-};
-
-function calendarSection(): HTMLElement {
-  const container = h("div", { class: "card panel", style: "display:grid;gap:12px" }, h("span", { class: "muted" }, "Loading..."));
-  const error = new URLSearchParams(location.hash.split("?")[1] ?? "").get("calendarError");
-  void (async () => {
-    try {
-      const status = await api<GoogleStatus>("GET", "/api/google/status");
-      if (!status.configured) {
-        mount(container, h("p", { style: "margin:0" }, "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env and restart Hum to connect Google Calendar."));
-        return;
-      }
-      const account = status.settings.account;
-      if (!account) {
-        mount(
-          container,
-          error ? h("p", { style: "margin:0;color:var(--danger)" }, error) : undefined,
-          h("p", { style: "margin:0" }, "Hum reads your calendar, read-only, to count meetings against theme budgets."),
-          h("a", { class: "btn primary", href: "/api/google/connect", style: "text-align:center;text-decoration:none" }, "Connect Google Calendar"),
-        );
-        return;
-      }
-      const calendars = await api<{ id: string; summary: string; primary: boolean }[]>("GET", "/api/calendar/calendars");
-      mount(
-        container,
-        h("div", {}, "Connected as ", h("strong", {}, account)),
-        calendarSources(calendars, status.settings),
-        copiesTheme(status.settings.copiesThemeId),
-        hiddenEventsList(),
-        h(
-          "button",
-          {
-            class: "btn small danger",
-            style: "justify-self:start",
-            onclick: async () => {
-              if (!confirm("Disconnect Google Calendar?")) return;
-              await api("DELETE", `/api/google/accounts/${encodeURIComponent(account)}`);
-              await refresh();
-            },
-          },
-          "Disconnect",
-        ),
-      );
-    } catch (failure) {
-      mount(
-        container,
-        h("p", { style: "margin:0;color:var(--danger)" }, (failure as Error).message),
-        h("a", { class: "btn primary", href: "/api/google/connect", style: "text-align:center;text-decoration:none" }, "Reconnect Google Calendar"),
-      );
-    }
-  })();
-  return container;
-}
-
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const SESSION_LABELS: Record<TemplateEntry["kind"], string> = {
-  strength: "Strength",
-  intervals: "Intervals",
-  easy: "Easy run",
-  tempo: "Tempo run",
-  long: "Long run",
-  hike: "Hike",
-  rest: "Rest",
-};
-
-function trainingTemplateSection(): HTMLElement {
-  const container = h("div", { class: "card panel", style: "display:grid;gap:10px" });
-  const render = (template: TemplateEntry[], tenK: TemplateEntry[]) => {
-    const rows = WEEKDAYS.map((day, index) => templateRow(day, template.find((entry) => entry.day === index)));
-    const save = async (entries: TemplateEntry[]) => {
-      try {
-        const saved = await trainingApi.saveTemplate(entries);
-        toast(saved.template.length ? "Training week saved" : "Training is off");
-        render(saved.template, saved.tenK);
-      } catch (error) {
-        toast((error as Error).message, "error");
-      }
-    };
-    mount(
-      container,
-      h(
-        "p",
-        { class: "muted", style: "margin:0" },
-        "Hum fills each new week from this and counts the minimum minutes against the Exercise budget. Weeks already shown keep their sessions. Leave every day empty to turn training off.",
-      ),
-      rows.map((row) => row.element),
-      h(
-        "div",
-        { class: "row" },
-        h(
-          "button",
-          { type: "button", class: "btn small primary", onclick: () => save(rows.flatMap((row, index) => row.read(index))) },
-          "Save",
-        ),
-        h(
-          "button",
-          { type: "button", class: "btn small", onclick: () => confirm("Replace this week with the 10k running week?") && save(tenK) },
-          "Use the 10k running week",
-        ),
-      ),
-    );
-  };
-  void trainingApi.template().then(({ template, tenK }) => render(template, tenK));
-  return container;
-}
-
-function templateRow(day: string, entry: TemplateEntry | undefined) {
-  const kind = h(
-    "select",
-    { "aria-label": `${day} session` },
-    h("option", { value: "" }, "Nothing"),
-    Object.entries(SESSION_LABELS).map(([value, label]) => h("option", { value, selected: entry?.kind === value }, label)),
-  );
-  const minutes = (label: string, value: number | undefined) =>
-    h("input", { type: "number", min: 1, inputmode: "numeric", placeholder: label, "aria-label": `${day} ${label}`, value, style: "width:5em" });
-  const min = minutes("min", entry?.minMinutes);
-  const max = minutes("max", entry?.maxMinutes);
-  const number = (input: HTMLInputElement) => (input.value.trim() === "" ? undefined : Number(input.value));
-  return {
-    element: h("div", { class: "row", style: "flex-wrap:nowrap" }, h("span", { style: "flex:1" }, day), kind, min, max),
-    read: (index: number): TemplateEntry[] =>
-      kind.value === ""
-        ? []
-        : [{ day: index, kind: kind.value as TemplateEntry["kind"], minMinutes: number(min), maxMinutes: number(max) }],
-  };
-}
-
-function calendarSources(
-  calendars: { id: string; summary: string; primary: boolean }[],
-  settings: GoogleStatus["settings"],
-): HTMLElement {
-  const sources = settings.sources ?? (settings.mainCalendarId ? [{ calendarId: settings.mainCalendarId }] : []);
-  const chosen = new Map(sources.map((source) => [source.calendarId, source.themeId ?? ""]));
-  const save = async () => {
-    try {
-      const next = calendars.filter((c) => chosen.has(c.id)).map((c) => ({ calendarId: c.id, themeId: chosen.get(c.id) || undefined }));
-      await api("PUT", "/api/calendar/settings", { sources: next });
-      toast("Saved");
-    } catch (error) {
-      toast((error as Error).message, "error");
-    }
-  };
-  return h(
-    "div",
-    { style: "display:grid;gap:8px" },
-    h("span", { class: "muted", style: "font-size:13px" }, "Calendars Hum reads. A meeting goes to the theme its title names, or the one you told Hum before. Otherwise a calendar with a theme puts it there, and a calendar without one makes Hum ask. The same meeting in two calendars counts once."),
-    calendars.map((calendar) => {
-      const box = h("input", { type: "checkbox", checked: chosen.has(calendar.id), "aria-label": `Read ${calendar.summary}` });
-      const theme = h(
-        "select",
-        { "aria-label": `Theme for ${calendar.summary}`, disabled: !chosen.has(calendar.id), style: "width:auto;flex:none;max-width:48%" },
-        h("option", { value: "" }, "Theme from title"),
-        store.themes.map((t) => h("option", { value: t.id, selected: chosen.get(calendar.id) === t.id }, t.name)),
-      );
-      box.addEventListener("change", () => {
-        if (box.checked) chosen.set(calendar.id, theme.value);
-        else chosen.delete(calendar.id);
-        theme.disabled = !box.checked;
-        void save();
-      });
-      theme.addEventListener("change", () => {
-        chosen.set(calendar.id, theme.value);
-        void save();
-      });
-      return h(
-        "div",
-        { class: "row", style: "flex-wrap:nowrap;align-items:center" },
-        box,
-        h("span", { style: "flex:1;overflow-wrap:anywhere" }, calendar.summary),
-        theme,
-      );
-    }),
-  );
-}
-
-function copiesTheme(current: string | undefined): HTMLElement {
-  const select = h(
-    "select",
-    { "aria-label": "Theme for meetings Reclaim copies in" },
-    h("option", { value: "" }, "Like any other meeting"),
-    store.themes.map((t) => h("option", { value: t.id, selected: current === t.id }, t.name)),
-  );
-  select.addEventListener("change", async () => {
-    try {
-      await api("PUT", "/api/calendar/settings", { copiesThemeId: select.value });
-      toast("Saved");
-    } catch (error) {
-      toast((error as Error).message, "error");
-    }
-  });
-  return h(
-    "label",
-    { class: "field", style: "margin:0" },
-    h("span", {}, "Meetings Reclaim copies in from other calendars count as"),
-    select,
-  );
-}
-
-function learningsSection(): HTMLElement {
-  const container = h("div", { class: "card panel", style: "display:grid;gap:10px" });
-  const input = h("input", { type: "text", placeholder: "Add a note about how your days go", "aria-label": "New learning" });
-  void eveningApi.learnings().then((learnings) =>
-    mount(
-      container,
-      h("p", { class: "muted", style: "margin:0" }, "Plain notes Hum uses to adjust its suggestions. They never act on their own."),
-      learnings.map((learning) =>
-        h(
-          "div",
-          { class: "row", style: "flex-wrap:nowrap;align-items:flex-start" },
-          h("span", { style: "flex:1" }, learning.text),
-          h(
-            "button",
-            {
-              class: "btn small",
-              onclick: async () => {
-                const text = prompt("Edit learning", learning.text)?.trim();
-                if (!text || text === learning.text) return;
-                await eveningApi.updateLearning(learning.id, text);
-                await refresh();
-              },
-            },
-            "Edit",
-          ),
-          h(
-            "button",
-            {
-              class: "btn small danger",
-              onclick: async () => {
-                if (!confirm("Delete this learning?")) return;
-                await eveningApi.deleteLearning(learning.id);
-                await refresh();
-              },
-            },
-            "Delete",
-          ),
-        ),
-      ),
-      h(
-        "form",
-        {
-          class: "row",
-          style: "flex-wrap:nowrap",
-          onsubmit: async (event: Event) => {
-            event.preventDefault();
-            if (!input.value.trim()) return;
-            await eveningApi.addLearning(input.value);
-            await refresh();
-          },
-        },
-        input,
-        h("button", { type: "submit", class: "btn" }, "Add"),
-      ),
-    ),
-  );
-  return container;
-}
-
-function hiddenEventsList(): HTMLElement {
-  const container = h("div");
-  void planApi.hiddenEvents().then((events) =>
-    mount(
-      container,
-      events.length
-        ? h(
-            "details",
-            {},
-            h("summary", { class: "muted" }, `Hidden events (${events.length})`),
-            events.map((event) =>
-              h(
-                "div",
-                { class: "row", style: "justify-content:space-between;flex-wrap:nowrap;margin-top:8px" },
-                h("span", {}, event.title, h("span", { class: "muted" }, ` ${event.start.slice(0, 10)}`)),
-                h(
-                  "button",
-                  {
-                    class: "btn small",
-                    onclick: async () => {
-                      await planApi.unhideEvent(event.id);
-                      await refresh();
-                    },
-                  },
-                  "Show again",
-                ),
-              ),
-            ),
-          )
-        : undefined,
-    ),
-  );
-  return container;
 }
 
 function themesSection(): HTMLElement {
@@ -427,12 +122,16 @@ function themeRow(theme: Theme): HTMLElement {
   );
 }
 
-function shortcutSection(tokens: ApiToken[]): HTMLElement {
+function tokensSection(tokens: ApiToken[]): HTMLElement {
   const output = h("div");
   return h(
     "div",
     { class: "card panel" },
-    h("p", { style: "margin-top:0" }, "Lets \"Hey Siri, Hum\" add tasks. The Shortcut needs its own token."),
+    h(
+      "p",
+      { style: "margin-top:0" },
+      "Create one token per app or device: external apps push tasks to PUT /api/external/tasks, the CLI uses /api/cli/capture, and \"Hey Siri, Hum\" uses /api/shortcut/capture.",
+    ),
     tokens.map((token) =>
       h(
         "div",
@@ -458,33 +157,43 @@ function shortcutSection(tokens: ApiToken[]): HTMLElement {
         class: "btn small",
         style: "margin-top:10px",
         onclick: async () => {
-          const label = prompt("Label", "iPhone Shortcut")?.trim();
+          const label = prompt("Label (for example: code-blossom-social or iPhone Shortcut)", "code-blossom-social")?.trim();
           if (!label) return;
           const { token } = await api<{ token: string }>("POST", "/api/tokens", { label });
-          mount(output, shortcutGuide(token));
+          mount(output, tokenGuide(token));
         },
       },
-      "Create Shortcut token",
+      "Create API token",
     ),
     output,
   );
 }
 
-function shortcutGuide(token: string): HTMLElement {
+function tokenGuide(token: string): HTMLElement {
   return h(
     "div",
     { style: "margin-top:12px" },
     h("p", {}, "Copy this token now. Hum only shows it once."),
     h("div", { class: "secret" }, token),
     h(
-      "ol",
-      { class: "steps" },
-      h("li", {}, "In the Shortcuts app, create a shortcut named \"Hum\"."),
-      h("li", {}, "Add \"Dictate Text\" (stop listening: after pause)."),
-      h("li", {}, `Add "Get Contents of URL": ${location.origin}/api/shortcut/capture, method POST.`),
-      h("li", {}, "Headers: Authorization = Bearer followed by a space and the token above."),
-      h("li", {}, "Request body JSON: text = Dictated Text, today = Current Date formatted as yyyy-MM-dd."),
-      h("li", {}, "Add \"Get Dictionary Value\" for key message, then \"Speak Text\" or \"Show Result\"."),
+      "p",
+      { class: "muted", style: "font-size:13px;margin:10px 0 6px" },
+      `External apps: send Authorization: Bearer <token> to PUT ${location.origin}/api/external/tasks, POST /api/external/tasks/complete, or POST /api/external/tasks/drop.`,
+    ),
+    h(
+      "details",
+      { style: "margin-top:8px" },
+      h("summary", { class: "muted" }, "iOS Shortcut setup"),
+      h(
+        "ol",
+        { class: "steps" },
+        h("li", {}, "In the Shortcuts app, create a shortcut named \"Hum\"."),
+        h("li", {}, "Add \"Dictate Text\" (stop listening: after pause)."),
+        h("li", {}, `Add "Get Contents of URL": ${location.origin}/api/shortcut/capture, method POST.`),
+        h("li", {}, "Headers: Authorization = Bearer followed by a space and the token above."),
+        h("li", {}, "Request body JSON: text = Dictated Text, today = Current Date formatted as yyyy-MM-dd."),
+        h("li", {}, "Add \"Get Dictionary Value\" for key message, then \"Speak Text\" or \"Show Result\"."),
+      ),
     ),
   );
 }

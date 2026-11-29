@@ -28,7 +28,7 @@ export function renderLogin(root: HTMLElement, hasPasskey: boolean, onDone: () =
       "main",
       { class: "login" },
       h("h1", {}, "Hum"),
-      h("p", { class: "muted" }, "Your day, by theme."),
+      h("p", { class: "muted" }, "What matters most, right now."),
       hasPasskey
         ? h("button", { class: "btn primary", style: "width:100%", onclick: run(loginWithPasskey) }, "Sign in with passkey")
         : undefined,
