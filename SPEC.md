@@ -32,6 +32,7 @@ Marion does not do daily time-budget planning. She needs one calm place where ev
   3. **Upcoming deadlines**: deadline within the next 14 days.
   4. **High priority**: marked high priority.
   - Switchable between **By urgency** (with one-tap theme filter chips) and **By theme** (each theme sorted in the same urgency order).
+  - **By urgency** is a horizontal slider with one slide per bucket: Today, Essentials, Upcoming, Priority. It opens on Today. Swipe or tap a tab to move between slides. The slide stays put while tasks change during the session.
 - **Inbox**: unsorted tasks with one-tap theme buttons.
 - **Tasks**: all open tasks, switchable between **By theme** (drilling into projects) and **By date** (Overdue, Today, Tomorrow, Next 7 days, Later, No deadline).
 - **Settings**: Themes, API tokens & integrations, Passkeys, Todoist import, Archive, Sign out.

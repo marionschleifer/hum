@@ -43,19 +43,25 @@ export function groupByUrgency<T extends UrgentTask>(
   today: string,
   options: { themeId?: string; horizonDays?: number } = {},
 ): UrgentGroup<T>[] {
+  return urgentBuckets(tasks, today, options).filter((group) => group.tasks.length > 0);
+}
+
+export function urgentBuckets<T extends UrgentTask>(
+  tasks: T[],
+  today: string,
+  options: { themeId?: string; horizonDays?: number } = {},
+): UrgentGroup<T>[] {
   const horizon = addDays(today, options.horizonDays ?? UPCOMING_WINDOW_DAYS);
   const buckets = new Map<UrgentBucketKey, T[]>(BUCKETS.map((bucket) => [bucket.key, []]));
   for (const task of eligible(tasks, today, options.themeId)) {
     const key = bucketKey(task, today, horizon);
     if (key) buckets.get(key)!.push(task);
   }
-  return BUCKETS
-    .map((bucket) => ({
-      key: bucket.key,
-      label: bucket.label,
-      tasks: buckets.get(bucket.key)!.sort(compareUrgent),
-    }))
-    .filter((group) => group.tasks.length > 0);
+  return BUCKETS.map((bucket) => ({
+    key: bucket.key,
+    label: bucket.label,
+    tasks: buckets.get(bucket.key)!.sort(compareUrgent),
+  }));
 }
 
 export function groupUrgentByTheme<T extends UrgentTask>(

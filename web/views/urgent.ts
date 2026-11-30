@@ -1,4 +1,4 @@
-import { groupByUrgency, groupUrgentByTheme, urgentCountsByTheme } from "../../src/tasks/urgent.ts";
+import { groupUrgentByTheme, urgentBuckets, urgentCountsByTheme, type UrgentBucketKey } from "../../src/tasks/urgent.ts";
 import { tasksApi, type Task } from "../api.ts";
 import { taskList } from "../components/task-row.ts";
 import { h, mount, today } from "../dom.ts";
@@ -7,7 +7,22 @@ import { store } from "../state.ts";
 type UrgentViewMode = "urgency" | "theme";
 
 const MODE_KEY = "hum.urgent-view";
+const SLIDE_LABELS: Record<UrgentBucketKey, string> = {
+  overdue_today: "Today",
+  essential: "Essentials",
+  upcoming: "Upcoming",
+  high_priority: "Priority",
+};
+const SLIDE_EMPTY: Record<UrgentBucketKey, string> = {
+  overdue_today: "Nothing due today.",
+  essential: "No essentials right now.",
+  upcoming: "No deadlines in the next 14 days.",
+  high_priority: "No other high-priority tasks.",
+};
+
 let selectedTheme: string | undefined;
+let activeSlide = 0;
+let slideObserver: ResizeObserver | undefined;
 
 export async function renderUrgent(root: HTMLElement): Promise<void> {
   const open = await tasksApi.list({ status: "open" });
@@ -88,17 +103,62 @@ function themeFilter(
 }
 
 function byUrgency(open: Task[], day: string, themeId: string | undefined): HTMLElement[] {
-  const groups = groupByUrgency(open, day, { themeId });
-  if (groups.length === 0) return [emptyUrgent()];
-  return groups.flatMap((group) => [
+  const buckets = urgentBuckets(open, day, { themeId });
+  if (buckets.every((bucket) => bucket.tasks.length === 0)) return [emptyUrgent()];
+  activeSlide = Math.min(activeSlide, buckets.length - 1);
+
+  const tabs = buckets.map((bucket, index) =>
     h(
-      "h2",
-      { class: group.key === "overdue_today" ? "alert" : undefined },
-      h("span", {}, group.label),
-      h("span", { class: "section-count" }, pad(group.tasks.length)),
+      "button",
+      {
+        type: "button",
+        role: "tab",
+        class: bucket.key === "overdue_today" && bucket.tasks.length > 0 ? "alert" : undefined,
+        "aria-selected": index === activeSlide ? "true" : "false",
+        "aria-controls": `slide-${bucket.key}`,
+        onclick: () => goTo(index, "smooth"),
+      },
+      h("span", {}, SLIDE_LABELS[bucket.key]),
+      h("span", { class: "slide-tab-count" }, String(bucket.tasks.length)),
     ),
-    taskList(withSubtasks(group.tasks, open), { showTheme: themeId === undefined }),
-  ]);
+  );
+  const panels = buckets.map((bucket) =>
+    h(
+      "section",
+      { class: "slide", id: `slide-${bucket.key}`, role: "tabpanel", "aria-label": bucket.label },
+      taskList(withSubtasks(bucket.tasks, open), { showTheme: themeId === undefined, empty: SLIDE_EMPTY[bucket.key] }),
+    ),
+  );
+  const track = h("div", { class: "slide-track" }, panels);
+
+  const fitHeight = () => {
+    track.style.height = `${panels[activeSlide]!.offsetHeight}px`;
+  };
+  const markActive = (index: number) => {
+    if (index === activeSlide && track.style.height) return;
+    activeSlide = index;
+    tabs.forEach((tab, i) => tab.setAttribute("aria-selected", i === index ? "true" : "false"));
+    tabs[index]!.scrollIntoView({ block: "nearest", inline: "nearest" });
+    fitHeight();
+  };
+  function goTo(index: number, behavior: ScrollBehavior): void {
+    track.scrollTo({ left: index * track.clientWidth, behavior });
+    markActive(index);
+  }
+
+  track.addEventListener("scroll", () => {
+    const index = Math.round(track.scrollLeft / track.clientWidth);
+    if (index !== activeSlide && index >= 0 && index < panels.length) markActive(index);
+  });
+  slideObserver?.disconnect();
+  slideObserver = new ResizeObserver(fitHeight);
+  panels.forEach((panel) => slideObserver!.observe(panel));
+  requestAnimationFrame(() => {
+    track.scrollLeft = activeSlide * track.clientWidth;
+    fitHeight();
+  });
+
+  return [h("div", { class: "slide-tabs", role: "tablist", "aria-label": "Urgency" }, tabs), track];
 }
 
 function byTheme(open: Task[], day: string): HTMLElement[] {

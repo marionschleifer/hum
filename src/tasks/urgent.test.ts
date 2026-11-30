@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { groupByUrgency, groupUrgentByTheme, urgentCountsByTheme, type UrgentTask } from "./urgent.ts";
+import { groupByUrgency, groupUrgentByTheme, urgentBuckets, urgentCountsByTheme, type UrgentTask } from "./urgent.ts";
 
 const today = "2026-11-29";
 
@@ -72,5 +72,26 @@ describe("groupUrgentByTheme", () => {
       ["personal", ["p-high"]],
     ]);
     expect(Object.fromEntries(urgentCountsByTheme(tasks, today))).toEqual({ cb: 4, personal: 1 });
+  });
+});
+
+describe("urgentBuckets", () => {
+  it("returns every bucket in urgency order, including empty ones", () => {
+    const tasks = [task("essential", { essential: true }), task("due-today", { deadline: today })];
+
+    const buckets = urgentBuckets(tasks, today);
+    expect(buckets.map((b) => [b.key, b.tasks.map((t) => t.id)])).toEqual([
+      ["overdue_today", ["due-today"]],
+      ["essential", ["essential"]],
+      ["upcoming", []],
+      ["high_priority", []],
+    ]);
+  });
+
+  it("applies the theme filter", () => {
+    const tasks = [task("mine", { essential: true }), task("other", { essential: true, themeId: "work" })];
+
+    const essentials = urgentBuckets(tasks, today, { themeId: "work" }).find((b) => b.key === "essential")!;
+    expect(essentials.tasks.map((t) => t.id)).toEqual(["other"]);
   });
 });
