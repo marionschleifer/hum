@@ -1,9 +1,9 @@
 {
-  "name": "Hum",
-  "short_name": "Hum",
-  "start_url": "/#/today",
+  "name": "Overdrive",
+  "short_name": "Overdrive",
+  "start_url": "/#/urgent",
   "display": "standalone",
-  "background_color": "#f7f5f2",
-  "theme_color": "#f7f5f2",
+  "background_color": "#131110",
+  "theme_color": "#131110",
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

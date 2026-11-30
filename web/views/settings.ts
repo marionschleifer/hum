@@ -130,7 +130,7 @@ function tokensSection(tokens: ApiToken[]): HTMLElement {
     h(
       "p",
       { style: "margin-top:0" },
-      "Create one token per app or device: external apps push tasks to PUT /api/external/tasks, the CLI uses /api/cli/capture, and \"Hey Siri, Hum\" uses /api/shortcut/capture.",
+      "Create one token per app or device: external apps push tasks to PUT /api/external/tasks, the CLI uses /api/cli/capture, and \"Hey Siri, Overdrive\" uses /api/shortcut/capture.",
     ),
     tokens.map((token) =>
       h(
@@ -173,7 +173,7 @@ function tokenGuide(token: string): HTMLElement {
   return h(
     "div",
     { style: "margin-top:12px" },
-    h("p", {}, "Copy this token now. Hum only shows it once."),
+    h("p", {}, "Copy this token now. Overdrive only shows it once."),
     h("div", { class: "secret" }, token),
     h(
       "p",
@@ -187,7 +187,7 @@ function tokenGuide(token: string): HTMLElement {
       h(
         "ol",
         { class: "steps" },
-        h("li", {}, "In the Shortcuts app, create a shortcut named \"Hum\"."),
+        h("li", {}, "In the Shortcuts app, create a shortcut named \"Overdrive\"."),
         h("li", {}, "Add \"Dictate Text\" (stop listening: after pause)."),
         h("li", {}, `Add "Get Contents of URL": ${location.origin}/api/shortcut/capture, method POST.`),
         h("li", {}, "Headers: Authorization = Bearer followed by a space and the token above."),

@@ -129,7 +129,7 @@ function taskForm(task: Task & { subtasks: Task[] }, close: () => void): HTMLEle
           )
         : undefined,
       draft.recurrenceMode === "keep" && task.recurrence?.kind === "unparsed"
-        ? h("p", { class: "muted" }, `Todoist said "${task.recurrence.text}". Pick a rule Hum understands.`)
+        ? h("p", { class: "muted" }, `Todoist said "${task.recurrence.text}". Pick a rule Overdrive understands.`)
         : undefined,
     );
   renderRecurrence();

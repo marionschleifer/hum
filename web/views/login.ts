@@ -13,8 +13,8 @@ export function renderLogin(root: HTMLElement, hasPasskey: boolean, onDone: () =
   };
   const setup = h(
     "div",
-    { style: "display:grid;gap:10px;margin-top:24px;text-align:left" },
-    h("p", { class: "muted" }, "First time here? Enter the HUM_SETUP_TOKEN from the server's environment to create your passkey."),
+    { style: "display:grid;gap:10px;margin-top:20px;text-align:left" },
+    h("p", { class: "muted", style: "margin:0;font-size:14px" }, "First time here? Enter HUM_SETUP_TOKEN from the server environment to register your passkey."),
     setupToken,
     h(
       "button",
@@ -27,12 +27,13 @@ export function renderLogin(root: HTMLElement, hasPasskey: boolean, onDone: () =
     h(
       "main",
       { class: "login" },
-      h("h1", {}, "Hum"),
-      h("p", { class: "muted" }, "What matters most, right now."),
+      h("div", { class: "login-badge" }, h("span", { class: "beacon" }), "SYS // READY"),
+      h("h1", {}, "Overdrive"),
+      h("p", { class: "muted", style: "margin:0 0 22px" }, "Mission control for what matters now."),
       hasPasskey
-        ? h("button", { class: "btn primary", style: "width:100%", onclick: run(loginWithPasskey) }, "Sign in with passkey")
+        ? h("button", { class: "btn primary", style: "width:100%", onclick: run(loginWithPasskey) }, "Engage with passkey")
         : undefined,
-      hasPasskey ? h("details", { style: "margin-top:24px" }, h("summary", { class: "muted" }, "New device"), setup) : setup,
+      hasPasskey ? h("details", { style: "margin-top:20px" }, h("summary", { class: "muted" }, "New device"), setup) : setup,
     ),
   );
 }

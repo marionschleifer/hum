@@ -83,7 +83,7 @@ function meta(task: Task, options: RowOptions): HTMLElement | undefined {
     options.showTheme && theme ? h("span", { class: "chip" }, h("span", { class: "dot", style: `background:${theme.color}` }), theme.name) : undefined,
     options.showTheme && task.projectId ? h("span", {}, projectById(task.projectId)?.name ?? "") : undefined,
     !BUILTIN_SOURCES.has(task.source) ? h("span", { class: "chip" }, task.source) : undefined,
-    task.essential ? h("span", { class: "chip" }, "Essential") : undefined,
+    task.essential ? h("span", { class: "chip essential" }, "Essential") : undefined,
     task.priority !== "normal" ? h("span", {}, task.priority === "high" ? "High priority" : "Low priority") : undefined,
     task.deadline ? h("span", { class: task.deadline < today() ? "overdue" : undefined }, `Due ${formatDay(task.deadline)}`) : undefined,
     task.notBefore && task.notBefore > today() ? h("span", {}, `Snoozed until ${formatDay(task.notBefore)}`) : undefined,

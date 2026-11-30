@@ -6,7 +6,7 @@ import { icon, recordButton } from "./recorder.ts";
 export function quickAdd(): HTMLElement {
   const input = h("input", {
     type: "text",
-    placeholder: "Add anything, Hum sorts it",
+    placeholder: "Log a task, Overdrive sorts it",
     "aria-label": "Quick add",
     enterkeyhint: "send",
     autocomplete: "off",
@@ -49,6 +49,6 @@ export function quickAdd(): HTMLElement {
     { class: "quick-add", onsubmit: submit },
     input,
     mic,
-    h("button", { type: "submit", class: "icon-btn", "aria-label": "Add" }, icon('<path d="M5 12h14M13 6l6 6-6 6"/>')),
+    h("button", { type: "submit", class: "icon-btn primary", "aria-label": "Add" }, icon('<path d="M5 12h14M13 6l6 6-6 6"/>')),
   );
 }
