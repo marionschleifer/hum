@@ -9,7 +9,7 @@
   --accent-glow: rgb(214 51 132 / 11%);
   --accent-text: #ffffff;
   --ok: #1f9d74;
-  --danger: #cf2e2e;
+  --danger: #7c3aed;
   --focus: #d63384;
   --radius: 10px;
   --shadow: 0 1px 0 rgb(255 255 255 / 65%), 0 4px 14px rgb(28 24 27 / 6%);
@@ -29,7 +29,7 @@
     --accent-glow: rgb(244 114 182 / 15%);
     --accent-text: #1a0f16;
     --ok: #34d399;
-    --danger: #ff5c5c;
+    --danger: #c084fc;
     --focus: #f472b6;
     --shadow: 0 1px 0 rgb(255 255 255 / 4%), 0 6px 18px rgb(0 0 0 / 38%);
     color-scheme: dark;
@@ -575,7 +575,7 @@ dialog.sheet .sheet-body {
 }
 
 .toast.error {
-  background: var(--danger);
+  background: #7c3aed;
   color: #fff;
 }
 
