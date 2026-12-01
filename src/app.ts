@@ -25,6 +25,7 @@ import { createRouter, json, readJson, type Handler, type Route } from "./http/r
 import { previewImport, runImport, type ImportTarget, type TodoistData } from "./import/todoist.ts";
 import { createProject, listProjects, updateProject, type ProjectInput, type ProjectPatch } from "./projects/projects.ts";
 import { completeExternalTask, dropExternalTask, upsertExternalTask, type ExternalTaskInput } from "./tasks/external.ts";
+import { todayList } from "./tasks/today.ts";
 import {
   completeTask,
   createTask,
@@ -136,7 +137,7 @@ function dataRoutes(deps: AppDeps): Route[] {
     ),
     guard("GET", "/api/tasks", (request) => {
       const status = parseStatuses(query(request, "status"));
-      const essential = query(request, "essential");
+      const urgent = query(request, "urgent");
       const tasks = listTasks(
         ctx,
         {
@@ -145,11 +146,18 @@ function dataRoutes(deps: AppDeps): Route[] {
           projectId: query(request, "project"),
           parentId: query(request, "parent"),
           source: query(request, "source"),
-          essential: essential === undefined ? undefined : essential === "1",
+          urgent: urgent === undefined ? undefined : urgent === "1",
         },
         todayOr(ctx, query(request, "today")),
       );
       return json(tasks);
+    }),
+    guard("GET", "/api/today", (request) => {
+      const day = todayOr(ctx, query(request, "today"));
+      const active = listTasks(ctx, { status: ["open", "inbox"] }, day);
+      const tasks = todayList(active, day);
+      const ids = new Set(tasks.map((task) => task.id));
+      return json([...tasks, ...active.filter((task) => task.parentId && ids.has(task.parentId))]);
     }),
     guard("POST", "/api/tasks", async (request) => {
       const body = await readJson<Omit<TaskInput, "source">>(request);

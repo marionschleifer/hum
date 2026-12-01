@@ -9,7 +9,6 @@ import {
   reopenTask,
   restoreTask,
   updateTask,
-  type Priority,
   type Size,
   type Stakes,
   type Task,
@@ -25,7 +24,8 @@ export type ExternalTaskInput = {
   project?: string;
   deadline?: string;
   deadlineFixed?: boolean;
-  priority?: Priority;
+  urgent?: boolean;
+  priority?: string;
   essential?: boolean;
   size?: Size;
   stakes?: Stakes;
@@ -40,6 +40,7 @@ export function upsertExternalTask(ctx: Ctx, input: ExternalTaskInput, today: st
   const source = requireField(input.source, "Source is required");
   const sourceRef = requireField(input.sourceRef, "sourceRef is required");
   const placement = resolveExternalPlacement(ctx, input.theme, input.project);
+  const urgent = urgentFrom(input);
   const existing = getTaskBySourceRef(ctx, source, sourceRef);
   if (!existing) {
     const task = createTask(ctx, {
@@ -50,8 +51,7 @@ export function upsertExternalTask(ctx: Ctx, input: ExternalTaskInput, today: st
       projectId: placement.projectId,
       deadline: input.deadline,
       deadlineFixed: input.deadlineFixed,
-      priority: input.priority,
-      essential: input.essential,
+      urgent,
       size: input.size,
       sizeConfirmed: input.size !== undefined,
       stakes: input.stakes,
@@ -77,8 +77,7 @@ export function upsertExternalTask(ctx: Ctx, input: ExternalTaskInput, today: st
     projectId: placement.projectId,
     deadline: input.deadline,
     deadlineFixed: input.deadlineFixed,
-    priority: input.priority,
-    essential: input.essential,
+    urgent,
     size: input.size,
     stakes: input.stakes,
     labels: input.labels,
@@ -96,6 +95,12 @@ export function completeExternalTask(ctx: Ctx, source: string, sourceRef: string
 export function dropExternalTask(ctx: Ctx, source: string, sourceRef: string): Task {
   const task = requireExternalTask(ctx, source, sourceRef);
   return dropTask(ctx, task.id);
+}
+
+function urgentFrom(input: ExternalTaskInput): boolean | undefined {
+  if (input.urgent !== undefined) return input.urgent;
+  if (input.essential === undefined && input.priority === undefined) return undefined;
+  return input.essential === true || input.priority === "high";
 }
 
 function requireExternalTask(ctx: Ctx, source: string, sourceRef: string): Task {

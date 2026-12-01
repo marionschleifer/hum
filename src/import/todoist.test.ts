@@ -58,9 +58,9 @@ describe("runImport", () => {
     expect(lisbon.map((p) => p.name)).toEqual(["Lisbon"]);
     const tasks = listTasks(ctx);
     const byTitle = (title: string) => tasks.find((t) => t.title === title)!;
-    expect(byTitle("Book flights")).toMatchObject({ projectId: lisbon[0]!.id, priority: "high", deadline: undefined, status: "open" });
+    expect(byTitle("Book flights")).toMatchObject({ projectId: lisbon[0]!.id, urgent: true, deadline: undefined, status: "open" });
     expect(byTitle("Apply").projectId).toBe(lisbon[0]!.id);
-    expect(byTitle("Pay tax")).toMatchObject({ themeId: "personal", deadline: "2026-11-30", priority: "normal", notes: "Canton form" });
+    expect(byTitle("Pay tax")).toMatchObject({ themeId: "personal", deadline: "2026-11-30", urgent: false, notes: "Canton form" });
     expect(byTitle("Water plants")).toMatchObject({
       status: "inbox",
       labels: ["home"],

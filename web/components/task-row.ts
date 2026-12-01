@@ -54,6 +54,7 @@ export function taskRow(task: Task, options: RowOptions = {}): HTMLElement {
     },
     checkbox,
     h("div", { class: "body" }, h("div", { class: "title" }, task.title, repeatSign(task)), options.hideMeta ? undefined : meta(task, options), options.extra),
+    pinButton(task, options, finished),
     task.url
       ? h(
           "a",
@@ -71,6 +72,31 @@ export function taskRow(task: Task, options: RowOptions = {}): HTMLElement {
   );
 }
 
+function pinButton(task: Task, options: RowOptions, finished: boolean): HTMLElement | undefined {
+  if (options.sub || task.parentId || finished || task.status === "dropped") return undefined;
+  if (task.dueOn !== undefined || (!task.recurrence && task.deadline !== undefined && task.deadline <= today())) return undefined;
+  const pinned = task.pinnedOn === today();
+  return h(
+    "button",
+    {
+      type: "button",
+      class: `task-link ${pinned ? "pinned" : ""}`,
+      "aria-pressed": pinned ? "true" : "false",
+      "aria-label": pinned ? `Remove ${task.title} from today` : `Do ${task.title} today`,
+      onclick: async (event: Event) => {
+        event.stopPropagation();
+        try {
+          await tasksApi.update(task.id, { pinnedOn: pinned ? "" : today() });
+          await refresh();
+        } catch (error) {
+          toast((error as Error).message, "error");
+        }
+      },
+    },
+    pinned ? "✓ Today" : "+ Today",
+  );
+}
+
 function repeatSign(task: Task): HTMLElement | undefined {
   if (!task.recurrence) return undefined;
   const label = `Repeats: ${describeRecurrence(task.recurrence)}`;
@@ -79,13 +105,13 @@ function repeatSign(task: Task): HTMLElement | undefined {
 
 function meta(task: Task, options: RowOptions): HTMLElement | undefined {
   const theme = themeById(task.themeId);
+  const due = task.dueOn ?? task.deadline;
   const parts = [
     options.showTheme && theme ? h("span", { class: "chip" }, h("span", { class: "dot", style: `background:${theme.color}` }), theme.name) : undefined,
     options.showTheme && task.projectId ? h("span", {}, projectById(task.projectId)?.name ?? "") : undefined,
     !BUILTIN_SOURCES.has(task.source) ? h("span", { class: "chip" }, task.source) : undefined,
-    task.essential ? h("span", { class: "chip essential" }, "Essential") : undefined,
-    task.priority !== "normal" ? h("span", {}, task.priority === "high" ? "High priority" : "Low priority") : undefined,
-    task.deadline ? h("span", { class: task.deadline < today() ? "overdue" : undefined }, `Due ${formatDay(task.deadline)}`) : undefined,
+    task.urgent ? h("span", { class: "chip urgent" }, "Urgent") : undefined,
+    due ? h("span", { class: due < today() ? "overdue" : undefined }, `Due ${formatDay(due)}`) : undefined,
     task.notBefore && task.notBefore > today() ? h("span", {}, `Snoozed until ${formatDay(task.notBefore)}`) : undefined,
     task.size ? h("span", {}, task.sizeConfirmed ? task.size : `${task.size}?`) : undefined,
     task.recurrence ? h("span", {}, describeRecurrence(task.recurrence)) : undefined,

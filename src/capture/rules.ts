@@ -2,7 +2,7 @@ import type { StructuredTask } from "../ai/types.ts";
 import type { Project } from "../projects/projects.ts";
 import { parseRecurrence, type Recurrence } from "../recurrence/recurrence.ts";
 import { normalizeName, type Theme } from "../themes/themes.ts";
-import { checkDate, priorities, sizes, type Priority, type Size, type TaskInput } from "../tasks/tasks.ts";
+import { checkDate, sizes, type Size, type TaskInput } from "../tasks/tasks.ts";
 
 export type PlannedTask = Omit<TaskInput, "source"> & { subtasks: string[] };
 
@@ -26,8 +26,7 @@ export function planTask(task: StructuredTask, note: string, themes: Theme[], pr
     notes: [task.notes, unmatchedProject].filter(Boolean).join("\n") || undefined,
     themeId: theme?.id,
     projectId: project?.id,
-    essential: task.essential === true && mentionsEssential(note),
-    priority: task.priority && task.priority !== "normal" && mentionsPriority(note) ? task.priority : "normal",
+    urgent: task.urgent === true && mentionsUrgency(note),
     size: task.size,
     sizeConfirmed: false,
     deadline: task.deadline && mentionsDate(note) ? task.deadline : undefined,
@@ -55,8 +54,7 @@ function readStructuredTask(item: unknown): StructuredTask | undefined {
     confident: value.confident === true,
     size: sizes.includes(value.size as Size) ? (value.size as Size) : undefined,
     deadline: validDate(value.deadline),
-    essential: value.essential === true,
-    priority: priorities.includes(value.priority as Priority) ? (value.priority as Priority) : undefined,
+    urgent: value.urgent === true,
     recurrence: validRecurrence(value.recurrence),
     subtasks: Array.isArray(value.subtasks)
       ? value.subtasks.filter((s): s is string => typeof s === "string" && s.trim() !== "").map((s) => s.trim()).slice(0, 20)
@@ -64,12 +62,8 @@ function readStructuredTask(item: unknown): StructuredTask | undefined {
   };
 }
 
-function mentionsEssential(note: string): boolean {
-  return /\bessential\b/i.test(note);
-}
-
-function mentionsPriority(note: string): boolean {
-  return /\b(priority|prio|urgent|urgently|asap|important|not important|whenever)\b/i.test(note);
+function mentionsUrgency(note: string): boolean {
+  return /\b(urgent|urgently|asap|essential|high priority|top priority|important)\b/i.test(note);
 }
 
 function mentionsDate(note: string): boolean {

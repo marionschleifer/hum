@@ -1,7 +1,7 @@
 {
   "name": "Overdrive",
   "short_name": "Overdrive",
-  "start_url": "/#/urgent",
+  "start_url": "/#/today",
   "display": "standalone",
   "background_color": "#131114",
   "theme_color": "#131114",

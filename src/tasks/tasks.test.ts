@@ -17,7 +17,7 @@ const today = "2026-10-17";
 describe("createTask", () => {
   it("puts tasks without a theme in the inbox", () => {
     const task = createTask(testCtx(), { title: "Something", source: "quick_add" });
-    expect(task).toMatchObject({ status: "inbox", priority: "normal", essential: false, labels: [] });
+    expect(task).toMatchObject({ status: "inbox", urgent: false, labels: [] });
     expect(task.themeId).toBeUndefined();
   });
 
@@ -109,15 +109,16 @@ describe("updateTask", () => {
     expect(updateTask(ctx, task.id, { size: "" })).toMatchObject({ size: undefined, sizeConfirmed: false });
   });
 
-  it("snoozes and marks tasks to do first", () => {
+  it("snoozes, pins to a day and tags as urgent", () => {
     const ctx = testCtx();
     const task = createTask(ctx, { title: "A", themeId: "personal", source: "manual" });
-    expect(updateTask(ctx, task.id, { notBefore: "2026-10-24", firstOn: "2026-10-18" })).toMatchObject({
+    expect(updateTask(ctx, task.id, { notBefore: "2026-10-24", pinnedOn: "2026-10-18", urgent: true })).toMatchObject({
       notBefore: "2026-10-24",
-      firstOn: "2026-10-18",
+      pinnedOn: "2026-10-18",
+      urgent: true,
     });
-    expect(updateTask(ctx, task.id, { notBefore: "" }).notBefore).toBeUndefined();
-    expect(() => updateTask(ctx, task.id, { firstOn: "soon" })).toThrow("Invalid date");
+    expect(updateTask(ctx, task.id, { notBefore: "", pinnedOn: "" })).toMatchObject({ notBefore: undefined, pinnedOn: undefined, urgent: true });
+    expect(() => updateTask(ctx, task.id, { pinnedOn: "soon" })).toThrow("Invalid date");
   });
 
   it("sets and clears recurrence", () => {
@@ -176,15 +177,15 @@ describe("completing and dropping", () => {
 });
 
 describe("listTasks", () => {
-  it("filters and orders essential first, then by deadline, then priority", () => {
+  it("filters and orders urgent first, then by deadline", () => {
     const ctx = testCtx();
-    const low = createTask(ctx, { title: "low", themeId: "personal", priority: "low", source: "manual" });
-    const high = createTask(ctx, { title: "high", themeId: "personal", priority: "high", source: "manual" });
+    const plain = createTask(ctx, { title: "plain", themeId: "personal", source: "manual" });
     const due = createTask(ctx, { title: "due", themeId: "personal", deadline: "2026-11-01", source: "manual" });
-    const essential = createTask(ctx, { title: "essential", themeId: "personal", essential: true, source: "manual" });
+    const urgent = createTask(ctx, { title: "urgent", themeId: "personal", urgent: true, source: "manual" });
     createTask(ctx, { title: "other theme", themeId: "hvnly", source: "manual" });
     const ids = listTasks(ctx, { themeId: "personal", status: ["open"] }).map((t) => t.id);
-    expect(ids).toEqual([essential.id, due.id, high.id, low.id]);
+    expect(ids).toEqual([urgent.id, due.id, plain.id]);
+    expect(listTasks(ctx, { urgent: true }).map((t) => t.id)).toEqual([urgent.id]);
   });
 
   it("can list only top-level tasks", () => {

@@ -26,6 +26,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 export const tasksApi = {
   list: (params: Record<string, string>) =>
     api<Task[]>("GET", `/api/tasks?${new URLSearchParams({ today: today(), ...params })}`),
+  today: () => api<Task[]>("GET", `/api/today?today=${today()}`),
   get: (id: string) => api<Task & { subtasks: Task[] }>("GET", `/api/tasks/${id}?today=${today()}`),
   create: (input: Record<string, unknown>) => api<Task>("POST", "/api/tasks", input),
   update: (id: string, patch: Record<string, unknown>) => api<Task>("PATCH", `/api/tasks/${id}`, patch),

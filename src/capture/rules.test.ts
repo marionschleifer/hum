@@ -40,16 +40,13 @@ describe("planTasks", () => {
     expect(task).toMatchObject({ themeId: "personal", projectId: undefined, notes: "Project mentioned: Garden" });
   });
 
-  it("never sets essential unless Marion says so", () => {
-    const raw = [{ title: "Pay tax", theme: "Personal", confident: true, essential: true, subtasks: [] }];
-    expect(plan(raw, "pay tax")[0]?.essential).toBe(false);
-    expect(plan(raw, "pay tax, this is essential")[0]?.essential).toBe(true);
-  });
-
   it("never invents urgency", () => {
-    const raw = [{ title: "Pay tax", theme: "Personal", confident: true, priority: "high", subtasks: [] }];
-    expect(plan(raw, "pay tax")[0]?.priority).toBe("normal");
-    expect(plan(raw, "pay tax, high priority")[0]?.priority).toBe("high");
+    const raw = [{ title: "Pay tax", theme: "Personal", confident: true, urgent: true, subtasks: [] }];
+    expect(plan(raw, "pay tax")[0]?.urgent).toBe(false);
+    expect(plan(raw, "pay tax, this is urgent")[0]?.urgent).toBe(true);
+    expect(plan(raw, "pay tax, essential")[0]?.urgent).toBe(true);
+    expect(plan(raw, "pay tax, high priority")[0]?.urgent).toBe(true);
+    expect(plan(raw, "pay tax, low priority")[0]?.urgent).toBe(false);
   });
 
   it("only keeps deadlines when the note mentions a date", () => {
@@ -76,7 +73,7 @@ describe("planTasks", () => {
 
   it("ignores malformed items and fields", () => {
     const tasks = plan(
-      [null, "text", { title: "  " }, { title: "Ok", size: "XL", deadline: "soon", priority: "max", subtasks: ["a", 3, " "] }],
+      [null, "text", { title: "  " }, { title: "Ok", size: "XL", deadline: "soon", urgent: "yes", subtasks: ["a", 3, " "] }],
       "ok by friday",
     );
     expect(tasks).toEqual([
@@ -85,8 +82,7 @@ describe("planTasks", () => {
         notes: undefined,
         themeId: undefined,
         projectId: undefined,
-        essential: false,
-        priority: "normal",
+        urgent: false,
         size: undefined,
         sizeConfirmed: false,
         deadline: undefined,

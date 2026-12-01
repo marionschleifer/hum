@@ -278,4 +278,8 @@ export const migrations: string[] = [
     PRIMARY KEY (account, thread_id, kind)
   );
   `,
+  `
+  ALTER TABLE tasks ADD COLUMN urgent INTEGER NOT NULL DEFAULT 0;
+  UPDATE tasks SET urgent = 1 WHERE essential = 1 OR priority = 'high';
+  `,
 ];

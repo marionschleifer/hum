@@ -25,6 +25,19 @@ describe("migrations", () => {
     const task = db.query<{ title: string; kind: string }, []>("SELECT title, kind FROM tasks WHERE id = 't1'").get();
     expect(task).toEqual({ title: "Keep me", kind: "task" });
   });
+
+  it("turns essential and high priority tasks into urgent ones", () => {
+    const db = databaseAt(migrations.length - 1);
+    for (const [id, essential, priority] of [["e", 1, "normal"], ["h", 0, "high"], ["n", 0, "normal"], ["l", 0, "low"]] as const) {
+      db.query(
+        `INSERT INTO tasks (id, title, status, essential, priority, source, created_at, updated_at)
+         VALUES (?, ?, 'open', ?, ?, 'manual', '2026-10-17T08:00:00Z', '2026-10-17T08:00:00Z')`,
+      ).run(id, id, essential, priority);
+    }
+    migrate(db);
+    const urgent = db.query<{ id: string }, []>("SELECT id FROM tasks WHERE urgent = 1 ORDER BY id").all();
+    expect(urgent.map((row) => row.id)).toEqual(["e", "h"]);
+  });
 });
 
 function databaseAt(version: number): Database {

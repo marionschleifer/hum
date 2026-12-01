@@ -64,7 +64,7 @@ Fly snapshots the volume daily. Passkeys are bound to the address, so each addre
 
 1. Text comes from quick add, the in-app mic (transcribed by Whisper) or the iOS Shortcut.
 2. Claude turns it into tasks with a strict JSON schema.
-3. Code then applies the safety rules: no theme or any doubt means inbox, `essential` and priority only when the words say so, deadlines only when a date is mentioned, sizes are always just suggestions.
+3. Code then applies the safety rules: no theme or any doubt means inbox, `urgent` only when the words say so, deadlines only when a date is mentioned, sizes are always just suggestions.
 4. If the AI call fails, the raw text is saved as one inbox task. Nothing is lost. Every capture is logged in the `captures` table.
 
 ## iOS Shortcut

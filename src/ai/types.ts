@@ -1,5 +1,5 @@
 import type { Recurrence } from "../recurrence/recurrence.ts";
-import type { Priority, Size } from "../tasks/tasks.ts";
+import type { Size } from "../tasks/tasks.ts";
 
 export type CaptureContext = {
   today: string;
@@ -16,8 +16,7 @@ export type StructuredTask = {
   confident: boolean;
   size?: Size;
   deadline?: string;
-  essential?: boolean;
-  priority?: Priority;
+  urgent?: boolean;
   recurrence?: Recurrence;
   subtasks: string[];
 };

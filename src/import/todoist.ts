@@ -131,7 +131,7 @@ export function runImport(ctx: Ctx, data: TodoistData, mapping: Record<string, I
         themeId: placement.themeId,
         projectId: placement.projectId,
         inbox: recurrence?.kind === "unparsed",
-        priority: item.priority === 4 ? "high" : "normal",
+        urgent: item.priority === 4,
         deadline: validDate(item.deadline?.date),
         recurrence,
         labels: item.labels ?? [],

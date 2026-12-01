@@ -1,6 +1,6 @@
 import { weekdays, type Recurrence, type Weekday } from "../../src/recurrence/recurrence.ts";
 import { api, tasksApi, type Project, type Task } from "../api.ts";
-import { h, mount, toast } from "../dom.ts";
+import { h, mount, toast, today } from "../dom.ts";
 import { store } from "../state.ts";
 import { openSheet } from "./sheet.ts";
 import { taskRow } from "./task-row.ts";
@@ -16,7 +16,6 @@ export async function openTaskSheet(id: string): Promise<void> {
 function taskForm(task: Task & { subtasks: Task[] }, close: () => void): HTMLElement {
   const isSub = Boolean(task.parentId);
   const draft = {
-    priority: task.priority,
     deadlineFixed: task.deadlineFixed ? "fixed" : "soft",
     stakes: task.stakes ?? "",
     size: task.size ?? "",
@@ -57,7 +56,8 @@ function taskForm(task: Task & { subtasks: Task[] }, close: () => void): HTMLEle
 
   const deadline = h("input", { type: "date", value: task.deadline ?? "", "aria-label": "Deadline" });
   const notBefore = h("input", { type: "date", value: task.notBefore ?? "", "aria-label": "Snooze until" });
-  const essential = h("input", { type: "checkbox", checked: task.essential });
+  const urgent = h("input", { type: "checkbox", checked: task.urgent });
+  const pinned = h("input", { type: "checkbox", checked: task.pinnedOn === today() });
   const labels = h("input", { type: "text", value: task.labels.join(", "), placeholder: "comma, separated" });
 
   const times = h("input", {
@@ -161,14 +161,14 @@ function taskForm(task: Task & { subtasks: Task[] }, close: () => void): HTMLEle
       title: title.value,
       url: url.value,
       notes: notes.value,
-      priority: draft.priority,
       deadline: deadline.value,
       deadlineFixed: draft.deadlineFixed === "fixed",
       stakes: draft.stakes,
       notBefore: notBefore.value,
-      essential: essential.checked,
+      urgent: urgent.checked,
       labels: labels.value.split(",").map((l) => l.trim()).filter(Boolean),
     };
+    if (!isSub && pinned.checked !== (task.pinnedOn === today())) patch.pinnedOn = pinned.checked ? today() : "";
     if (draft.sizeTouched) patch.size = draft.size;
     const recurrence = readRecurrence(draft.recurrenceMode, {
       times: Number(times.value),
@@ -196,7 +196,8 @@ function taskForm(task: Task & { subtasks: Task[] }, close: () => void): HTMLEle
     field("Title", title),
     !isSub && field("Theme", theme),
     !isSub && field("Project", project),
-    field("Priority", segmented(["high", "normal", "low"], () => draft.priority, (v) => (draft.priority = v as Task["priority"]))),
+    h("label", { class: "row", style: "margin-bottom:14px;flex-wrap:nowrap" }, urgent, h("span", {}, "Urgent")),
+    !isSub && h("label", { class: "row", style: "margin-bottom:14px;flex-wrap:nowrap" }, pinned, h("span", {}, "Do today")),
     field(
       task.size && !task.sizeConfirmed ? `Size (suggested ${task.size}, tap to confirm)` : "Size",
       segmented(["S", "M", "L", ""], () => draft.size, (v) => Object.assign(draft, { size: v, sizeTouched: true }), { "": "None" }),
@@ -205,7 +206,6 @@ function taskForm(task: Task & { subtasks: Task[] }, close: () => void): HTMLEle
     field("Deadline type", segmented(["soft", "fixed"], () => draft.deadlineFixed, (v) => (draft.deadlineFixed = v))),
     field("Stakes", segmented(["high", "", "low"], () => draft.stakes, (v) => (draft.stakes = v as Task["stakes"] | ""), { "": "Normal" })),
     field("Snooze until", notBefore),
-    h("label", { class: "row", style: "margin-bottom:14px;flex-wrap:nowrap" }, essential, h("span", {}, "Essential")),
     field("Repeats", h("div", { style: "display:grid;gap:8px" }, recurrenceMode, recurrenceDetail)),
     field("Link", url),
     field("Notes", notes),

@@ -104,6 +104,22 @@ describe("themes, projects and tasks", () => {
     expect((await as("POST", `/api/tasks/${id}/restore`)).body.status).toBe("open");
   });
 
+  it("lists what to do today with the subtasks of those tasks", async () => {
+    const { as } = await loggedIn();
+    const due = await as("POST", "/api/tasks", { title: "Send invoice", themeId: "personal", deadline: "2026-10-16" });
+    await as("POST", "/api/tasks", { title: "Attach receipt", parentId: due.body.id });
+    const pinned = await as("POST", "/api/tasks", { title: "Water plants", themeId: "personal", pinnedOn: "2026-10-17" });
+    await as("POST", "/api/tasks", { title: "Someday", themeId: "personal", urgent: true });
+    await as("POST", "/api/tasks", { title: "Monthly close", themeId: "accounto", recurrence: { kind: "monthly", workday: 1 } });
+
+    const titles = async (day: string) => (await as("GET", `/api/today?today=${day}`)).body.map((t: { title: string }) => t.title);
+    expect(await titles("2026-10-17")).toEqual(["Send invoice", "Water plants", "Attach receipt"]);
+    const today = (await as("GET", "/api/today?today=2026-10-17")).body;
+    expect(today[0]).toMatchObject({ dueOn: "2026-10-16" });
+    expect(today.find((t: { id: string }) => t.id === pinned.body.id).dueOn).toBeUndefined();
+    expect(await titles("2026-11-02")).toEqual(["Send invoice", "Monthly close", "Attach receipt"]);
+  });
+
   it("manages themes and projects", async () => {
     const { as } = await loggedIn();
     const theme = await as("POST", "/api/themes", { name: "Garden" });
@@ -196,7 +212,7 @@ describe("external tasks API", () => {
         title: "Approve Instagram reel",
         theme: "Code Blossom",
         deadline: "2026-12-01",
-        priority: "high",
+        urgent: true,
         url: "https://social.code-blossom.example/drafts/7",
       },
       bearer,

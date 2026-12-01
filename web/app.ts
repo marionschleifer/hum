@@ -7,11 +7,11 @@ import { renderInbox } from "./views/inbox.ts";
 import { renderLogin } from "./views/login.ts";
 import { renderSettings } from "./views/settings.ts";
 import { renderTasks, renderTheme } from "./views/themes.ts";
-import { renderUrgent } from "./views/urgent.ts";
+import { renderToday } from "./views/today.ts";
 
 const root = document.getElementById("app")!;
 const tabs = [
-  { hash: "#/urgent", label: "Urgent" },
+  { hash: "#/today", label: "Today" },
   { hash: "#/inbox", label: "Inbox" },
   { hash: "#/tasks", label: "Tasks" },
   { hash: "#/settings", label: "Settings" },
@@ -36,7 +36,7 @@ async function boot(): Promise<void> {
     await renderRoute(main);
   };
   window.onhashchange = () => void store.rerender();
-  if (!location.hash) location.hash = "#/urgent";
+  if (!location.hash) location.hash = "#/today";
   await store.rerender();
 }
 
@@ -48,7 +48,7 @@ async function renderRoute(main: HTMLElement): Promise<void> {
     else if (page === "theme" && id) await renderTheme(main, id);
     else if (page === "settings") await renderSettings(main);
     else if (page === "archive") await renderArchive(main);
-    else await renderUrgent(main);
+    else await renderToday(main);
   } catch (error) {
     toast((error as Error).message, "error");
   }
@@ -64,7 +64,7 @@ function renderTabs(nav: HTMLElement): void {
         ? "#/inbox"
         : hash.startsWith("#/settings")
           ? "#/settings"
-          : "#/urgent";
+          : "#/today";
   mount(
     nav,
     tabs.map((tab) =>

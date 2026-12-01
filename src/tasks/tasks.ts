@@ -6,8 +6,6 @@ import { getTheme } from "../themes/themes.ts";
 
 export const taskStatuses = ["inbox", "open", "done", "dropped"] as const;
 export type TaskStatus = (typeof taskStatuses)[number];
-export const priorities = ["high", "normal", "low"] as const;
-export type Priority = (typeof priorities)[number];
 export const sizes = ["S", "M", "L"] as const;
 export type Size = (typeof sizes)[number];
 export const stakesLevels = ["high", "low"] as const;
@@ -23,8 +21,7 @@ export type Task = {
   themeId?: string;
   projectId?: string;
   status: TaskStatus;
-  essential: boolean;
-  priority: Priority;
+  urgent: boolean;
   size?: Size;
   sizeConfirmed: boolean;
   deadline?: string;
@@ -35,13 +32,15 @@ export type Task = {
   source: TaskSource;
   sourceRef?: string;
   postponeCount: number;
-  firstOn?: string;
+  pinnedOn?: string;
   notBefore?: string;
   createdAt: string;
   updatedAt: string;
   doneAt?: string;
   droppedAt?: string;
   progress?: PeriodProgress;
+  lastDoneOn?: string;
+  dueOn?: string;
 };
 
 export type TaskInput = {
@@ -52,8 +51,7 @@ export type TaskInput = {
   themeId?: string;
   projectId?: string;
   inbox?: boolean;
-  essential?: boolean;
-  priority?: Priority;
+  urgent?: boolean;
   size?: Size;
   sizeConfirmed?: boolean;
   deadline?: string;
@@ -61,7 +59,7 @@ export type TaskInput = {
   stakes?: Stakes;
   recurrence?: Recurrence;
   labels?: string[];
-  firstOn?: string;
+  pinnedOn?: string;
   notBefore?: string;
   source: TaskSource;
   sourceRef?: string;
@@ -74,8 +72,7 @@ export type TaskPatch = {
   themeId?: string;
   projectId?: string;
   status?: "inbox" | "open";
-  essential?: boolean;
-  priority?: Priority;
+  urgent?: boolean;
   size?: Size | "";
   sizeConfirmed?: boolean;
   deadline?: string;
@@ -84,7 +81,7 @@ export type TaskPatch = {
   recurrence?: Recurrence | "";
   labels?: string[];
   notBefore?: string;
-  firstOn?: string;
+  pinnedOn?: string;
 };
 
 export type TaskFilter = {
@@ -92,7 +89,7 @@ export type TaskFilter = {
   themeId?: string;
   projectId?: string;
   parentId?: string;
-  essential?: boolean;
+  urgent?: boolean;
   source?: string;
   topLevelOnly?: boolean;
 };
@@ -112,10 +109,10 @@ export function createTask(ctx: Ctx, input: TaskInput): Task {
   const id = ctx.newId();
   ctx.db
     .query(
-      `INSERT INTO tasks (id, title, notes, url, parent_id, theme_id, project_id, status, essential, priority, size,
+      `INSERT INTO tasks (id, title, notes, url, parent_id, theme_id, project_id, status, urgent, size,
          size_confirmed, deadline, deadline_fixed, stakes, recurrence, labels, first_on, not_before, source, source_ref, created_at, updated_at)
-       VALUES ($id, $title, $notes, $url, $parent, $theme, $project, $status, $essential, $priority, $size,
-         $sizeConfirmed, $deadline, $deadlineFixed, $stakes, $recurrence, $labels, $firstOn, $notBefore, $source, $sourceRef, $now, $now)`,
+       VALUES ($id, $title, $notes, $url, $parent, $theme, $project, $status, $urgent, $size,
+         $sizeConfirmed, $deadline, $deadlineFixed, $stakes, $recurrence, $labels, $pinnedOn, $notBefore, $source, $sourceRef, $now, $now)`,
     )
     .run({
       id,
@@ -126,8 +123,7 @@ export function createTask(ctx: Ctx, input: TaskInput): Task {
       theme: placement.themeId ?? null,
       project: placement.projectId ?? null,
       status,
-      essential: input.essential ? 1 : 0,
-      priority: checkPriority(input.priority ?? "normal"),
+      urgent: input.urgent ? 1 : 0,
       size: input.size ? checkSize(input.size) : null,
       sizeConfirmed: input.size && input.sizeConfirmed ? 1 : 0,
       deadline: input.deadline ? checkDate(input.deadline) : null,
@@ -135,7 +131,7 @@ export function createTask(ctx: Ctx, input: TaskInput): Task {
       stakes: input.stakes ? checkStakes(input.stakes) : null,
       recurrence: input.recurrence ? JSON.stringify(parseRecurrence(input.recurrence)) : null,
       labels: JSON.stringify(cleanLabels(input.labels)),
-      firstOn: input.firstOn ? checkDate(input.firstOn) : null,
+      pinnedOn: input.pinnedOn ? checkDate(input.pinnedOn) : null,
       notBefore: input.notBefore ? checkDate(input.notBefore) : null,
       source,
       sourceRef: blankToUndefined(input.sourceRef) ?? null,
@@ -178,9 +174,9 @@ export function listTasks(ctx: Ctx, filter: TaskFilter = {}, today?: string): Ta
     clauses.push("parent_id = $parent");
     params.parent = filter.parentId;
   }
-  if (filter.essential !== undefined) {
-    clauses.push("essential = $essential");
-    params.essential = filter.essential ? 1 : 0;
+  if (filter.urgent !== undefined) {
+    clauses.push("urgent = $urgent");
+    params.urgent = filter.urgent ? 1 : 0;
   }
   if (filter.source) {
     clauses.push("source = $source");
@@ -191,12 +187,11 @@ export function listTasks(ctx: Ctx, filter: TaskFilter = {}, today?: string): Ta
   const tasks = ctx.db
     .query<Row, Record<string, string | number>>(
       `SELECT * FROM tasks ${where}
-       ORDER BY essential DESC, deadline IS NULL, deadline,
-         CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, sort_order, created_at`,
+       ORDER BY urgent DESC, deadline IS NULL, deadline, sort_order, created_at`,
     )
     .all(params)
     .map(toTask);
-  return today ? withProgress(ctx, tasks, today) : tasks;
+  return today ? withCompletions(ctx, tasks, today) : tasks;
 }
 
 export function updateTask(ctx: Ctx, id: string, patch: TaskPatch): Task {
@@ -213,15 +208,15 @@ export function updateTask(ctx: Ctx, id: string, patch: TaskPatch): Task {
     patch.recurrence === undefined ? task.recurrence : patch.recurrence === "" ? undefined : parseRecurrence(patch.recurrence);
   const deadline = patch.deadline === undefined ? task.deadline : patch.deadline === "" ? undefined : checkDate(patch.deadline);
   const notBefore = patch.notBefore === undefined ? task.notBefore : patch.notBefore === "" ? undefined : checkDate(patch.notBefore);
-  const firstOn = patch.firstOn === undefined ? task.firstOn : patch.firstOn === "" ? undefined : checkDate(patch.firstOn);
+  const pinnedOn = patch.pinnedOn === undefined ? task.pinnedOn : patch.pinnedOn === "" ? undefined : checkDate(patch.pinnedOn);
   const stakes = patch.stakes === undefined ? task.stakes : patch.stakes === "" ? undefined : checkStakes(patch.stakes);
   ctx.db.transaction(() => {
     ctx.db
       .query(
         `UPDATE tasks SET title = $title, notes = $notes, url = $url, theme_id = $theme, project_id = $project, status = $status,
-           essential = $essential, priority = $priority, size = $size, size_confirmed = $sizeConfirmed,
+           urgent = $urgent, size = $size, size_confirmed = $sizeConfirmed,
            deadline = $deadline, deadline_fixed = $deadlineFixed, stakes = $stakes, recurrence = $recurrence, labels = $labels, not_before = $notBefore,
-           first_on = $firstOn, updated_at = $now
+           first_on = $pinnedOn, updated_at = $now
          WHERE id = $id`,
       )
       .run({
@@ -232,8 +227,7 @@ export function updateTask(ctx: Ctx, id: string, patch: TaskPatch): Task {
         theme: placement.themeId ?? null,
         project: placement.projectId ?? null,
         status,
-        essential: (patch.essential ?? task.essential) ? 1 : 0,
-        priority: checkPriority(patch.priority ?? task.priority),
+        urgent: (patch.urgent ?? task.urgent) ? 1 : 0,
         size: size ?? null,
         sizeConfirmed: sizeConfirmed ? 1 : 0,
         deadline: deadline ?? null,
@@ -242,7 +236,7 @@ export function updateTask(ctx: Ctx, id: string, patch: TaskPatch): Task {
         recurrence: recurrence ? JSON.stringify(recurrence) : null,
         labels: JSON.stringify(patch.labels === undefined ? task.labels : cleanLabels(patch.labels)),
         notBefore: notBefore ?? null,
-        firstOn: firstOn ?? null,
+        pinnedOn: pinnedOn ?? null,
         now: isoNow(ctx),
       });
     ctx.db
@@ -271,7 +265,7 @@ export function completeTask(ctx: Ctx, id: string, today: string): Task {
       )
       .run({ id, now });
   })();
-  return withProgress(ctx, [getTask(ctx, id)!], today)[0]!;
+  return withCompletions(ctx, [getTask(ctx, id)!], today)[0]!;
 }
 
 export function reopenTask(ctx: Ctx, id: string, today: string): Task {
@@ -287,7 +281,7 @@ export function reopenTask(ctx: Ctx, id: string, today: string): Task {
     }
     if (task.status === "done") setActive(ctx, task, "done_at");
   })();
-  return withProgress(ctx, [getTask(ctx, id)!], today)[0]!;
+  return withCompletions(ctx, [getTask(ctx, id)!], today)[0]!;
 }
 
 export function dropTask(ctx: Ctx, id: string): Task {
@@ -323,6 +317,10 @@ export function checkUrl(value: string): string {
   return fail(400, "Invalid URL");
 }
 
+export function isRepeating(task: Pick<Task, "recurrence">): boolean {
+  return task.recurrence !== undefined && task.recurrence.kind !== "unparsed";
+}
+
 function setActive(ctx: Ctx, task: Task, clearColumn: "done_at" | "dropped_at"): void {
   const status: TaskStatus = task.themeId ? "open" : "inbox";
   ctx.db
@@ -330,19 +328,16 @@ function setActive(ctx: Ctx, task: Task, clearColumn: "done_at" | "dropped_at"):
     .run({ id: task.id, status, now: isoNow(ctx) });
 }
 
-function withProgress(ctx: Ctx, tasks: Task[], today: string): Task[] {
+function withCompletions(ctx: Ctx, tasks: Task[], today: string): Task[] {
   return tasks.map((task) => {
-    if (task.recurrence?.kind !== "count") return task;
+    if (!isRepeating(task)) return task;
     const days = ctx.db
-      .query<{ completed_on: string }, [string]>("SELECT completed_on FROM completions WHERE task_id = ?")
+      .query<{ completed_on: string }, [string]>("SELECT completed_on FROM completions WHERE task_id = ? ORDER BY completed_on")
       .all(task.id)
       .map((row) => row.completed_on);
-    return { ...task, progress: periodProgress(task.recurrence, days, today) };
+    const progress = periodProgress(task.recurrence!, days, today);
+    return { ...task, lastDoneOn: days.at(-1), ...(progress ? { progress } : {}) };
   });
-}
-
-function isRepeating(task: Task): boolean {
-  return task.recurrence !== undefined && task.recurrence.kind !== "unparsed";
 }
 
 function resolvePlacement(
@@ -406,11 +401,6 @@ function checkStakes(stakes: string): Stakes {
   return stakes as Stakes;
 }
 
-function checkPriority(priority: string): Priority {
-  if (!priorities.includes(priority as Priority)) fail(400, "Invalid priority");
-  return priority as Priority;
-}
-
 function checkSize(size: string): Size {
   if (!sizes.includes(size as Size)) fail(400, "Invalid size");
   return size as Size;
@@ -434,8 +424,7 @@ function toTask(row: Row): Task {
     themeId: text(row.theme_id),
     projectId: text(row.project_id),
     status: row.status as TaskStatus,
-    essential: flag(row.essential),
-    priority: row.priority as Priority,
+    urgent: flag(row.urgent),
     size: text(row.size) as Size | undefined,
     sizeConfirmed: flag(row.size_confirmed),
     deadline: text(row.deadline),
@@ -446,7 +435,7 @@ function toTask(row: Row): Task {
     source: String(row.source),
     sourceRef: text(row.source_ref),
     postponeCount: Number(row.postpone_count),
-    firstOn: text(row.first_on),
+    pinnedOn: text(row.first_on),
     notBefore: text(row.not_before),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),

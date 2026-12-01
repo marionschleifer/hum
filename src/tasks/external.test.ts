@@ -19,7 +19,7 @@ describe("external tasks", () => {
         theme: "Code Blossom",
         project: "Social",
         deadline: "2026-12-01",
-        priority: "high",
+        urgent: true,
         url: "https://social.code-blossom.example/drafts/42",
       },
       today,
@@ -29,7 +29,7 @@ describe("external tasks", () => {
       status: "open",
       themeId: "code-blossom",
       projectId: social.id,
-      priority: "high",
+      urgent: true,
       deadline: "2026-12-01",
       url: "https://social.code-blossom.example/drafts/42",
       source: "code-blossom-social",
@@ -51,6 +51,18 @@ describe("external tasks", () => {
     expect(second.task.title).toBe("Approve updated LinkedIn post");
     expect(second.task.deadline).toBe("2026-12-02");
     expect(second.task.themeId).toBe("code-blossom");
+    expect(second.task.urgent).toBe(true);
+  });
+
+  it("treats the older essential and high priority fields as urgent", () => {
+    const ctx = testCtx();
+    const upsert = (fields: object) =>
+      upsertExternalTask(ctx, { source: "legacy", sourceRef: "1", title: "Legacy", ...fields }, today).task.urgent;
+    expect(upsert({ priority: "high" })).toBe(true);
+    expect(upsert({})).toBe(true);
+    expect(upsert({ priority: "normal", essential: false })).toBe(false);
+    expect(upsert({ essential: true })).toBe(true);
+    expect(upsert({ urgent: false, essential: true })).toBe(false);
   });
 
   it("sends tasks with an unknown or missing theme to the inbox", () => {
