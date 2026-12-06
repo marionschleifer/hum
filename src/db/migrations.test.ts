@@ -8,7 +8,7 @@ import { migrate } from "./open.ts";
 describe("migrations", () => {
   it("starts a fresh install with neutral themes and nothing flagged as scheduling only", () => {
     const themes = listThemes(freshTestCtx());
-    expect(themes.map((t) => t.name)).toEqual(["Work", "Personal", "Exercise", "Learning"]);
+    expect(themes.map((t) => t.name)).toEqual(["Work", "Personal"]);
     expect(themes.some((t) => t.isAccounto)).toBe(false);
   });
 
@@ -27,7 +27,7 @@ describe("migrations", () => {
   });
 
   it("turns essential and high priority tasks into urgent ones", () => {
-    const db = databaseAt(migrations.length - 1);
+    const db = databaseAt(migrations.length - 2);
     for (const [id, essential, priority] of [["e", 1, "normal"], ["h", 0, "high"], ["n", 0, "normal"], ["l", 0, "low"]] as const) {
       db.query(
         `INSERT INTO tasks (id, title, status, essential, priority, source, created_at, updated_at)
@@ -37,6 +37,19 @@ describe("migrations", () => {
     migrate(db);
     const urgent = db.query<{ id: string }, []>("SELECT id FROM tasks WHERE urgent = 1 ORDER BY id").all();
     expect(urgent.map((row) => row.id)).toEqual(["e", "h"]);
+  });
+
+  it("removes the Learning and Exercise themes, archiving one that still has tasks", () => {
+    const db = databaseAt(migrations.length - 1);
+    db.exec(
+      `INSERT INTO tasks (id, title, theme_id, status, source, created_at, updated_at)
+       VALUES ('run', 'Run', 'exercise', 'open', 'manual', '2026-10-17T08:00:00Z', '2026-10-17T08:00:00Z')`,
+    );
+    migrate(db);
+    const ctx = { db, now: () => new Date(), newId: () => "id" };
+    expect(listThemes(ctx).map((t) => t.name)).toEqual(["Work", "Personal"]);
+    const all = listThemes(ctx, { includeArchived: true });
+    expect(all.map((t) => [t.name, Boolean(t.archivedAt)])).toEqual([["Work", false], ["Personal", false], ["Exercise", true]]);
   });
 });
 

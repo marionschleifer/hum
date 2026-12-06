@@ -17,7 +17,7 @@ Marion does not do daily time-budget planning. She needs one calm place where ev
 
 ## Structure
 
-- Themes (editable). A new install starts with Work, Personal and Exercise. Marion's install has Accounto, Code Blossom, hvnly, Personal and Exercise.
+- Themes (editable). A new install starts with Work and Personal. Marion's install has Accounto, Code Blossom, hvnly and Personal.
 - Hierarchy: Theme, then an optional Project, then Task, then one level of subtasks.
 - Recurring tasks behave like normal tasks:
   - Default recurrence is "N times per week" or "N times per month", on any day.

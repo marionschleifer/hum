@@ -30,7 +30,7 @@ All IDs are random text IDs. Dates are ISO strings. Day-level dates (`YYYY-MM-DD
 | id, name, color, sort_order | |
 | archived_at | themes are archived, not deleted |
 
-A new install is seeded with Work, Personal and Exercise (Marion's install has Accounto, Code Blossom, hvnly, Personal, Exercise). `is_accounto` is a flag on the theme, so the "AI never acts for Accounto" rule follows the theme even if it is renamed.
+A new install is seeded with Work and Personal (Marion's install has Accounto, Code Blossom, hvnly, Personal). `is_accounto` is a flag on the theme, so the "AI never acts for Accounto" rule follows the theme even if it is renamed.
 
 ### projects
 | column | notes |

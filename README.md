@@ -20,7 +20,7 @@ Gmail capture and the MCP server (step 5) are next.
 
 ## Running your own copy
 
-Hum is single user. Anyone who wants it runs their own copy with their own keys and data. A new install starts with the themes Work, Personal and Exercise and no training week; change both under Settings. Rules that only matter for Accounto (the AI schedules those tasks but never adds advice or steps) are only sent to the AI when a theme is flagged as Accounto, which a new install never is.
+Hum is single user. Anyone who wants it runs their own copy with their own keys and data. A new install starts with the themes Work and Personal; change them under Settings. Rules that only matter for Accounto (the AI schedules those tasks but never adds advice or steps) are only sent to the AI when a theme is flagged as Accounto, which a new install never is.
 
 ## Run it locally
 

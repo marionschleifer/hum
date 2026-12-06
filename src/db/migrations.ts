@@ -282,4 +282,13 @@ export const migrations: string[] = [
   ALTER TABLE tasks ADD COLUMN urgent INTEGER NOT NULL DEFAULT 0;
   UPDATE tasks SET urgent = 1 WHERE essential = 1 OR priority = 'high';
   `,
+  `
+  UPDATE themes SET archived_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  WHERE id IN ('learning', 'exercise') AND archived_at IS NULL
+    AND (EXISTS (SELECT 1 FROM tasks WHERE theme_id = themes.id) OR EXISTS (SELECT 1 FROM projects WHERE theme_id = themes.id));
+  DELETE FROM themes
+  WHERE id IN ('learning', 'exercise')
+    AND NOT EXISTS (SELECT 1 FROM tasks WHERE theme_id = themes.id)
+    AND NOT EXISTS (SELECT 1 FROM projects WHERE theme_id = themes.id);
+  `,
 ];
