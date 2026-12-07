@@ -1,4 +1,5 @@
 import { tasksApi, type Task } from "../api.ts";
+import { openDailyUpdate } from "../components/daily-update.ts";
 import { taskList } from "../components/task-row.ts";
 import { h, mount } from "../dom.ts";
 import { store } from "../state.ts";
@@ -29,7 +30,12 @@ export async function renderToday(root: HTMLElement): Promise<void> {
       "header",
       { class: "page" },
       h("h1", {}, "Today"),
-      h("span", { class: "muted" }, new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })),
+      h(
+        "div",
+        { class: "page-actions" },
+        h("span", { class: "muted" }, new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })),
+        h("button", { type: "button", class: "btn small", onclick: () => openDailyUpdate(selectedTheme) }, "Daily update"),
+      ),
     ),
     themeFilter(counts, topLevel.length, selectTheme),
     topLevel.length === 0 ? emptyToday() : taskList(shown, { showTheme: selectedTheme === undefined }),

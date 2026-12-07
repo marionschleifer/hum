@@ -2,7 +2,7 @@
 
 Hum is Marion's personal task tracker and urgency hub. It collects todos added manually, by voice, via CLI, and from external automation apps, and shows what she needs to do today.
 
-Updated on 2026-12-01 (replaced the Urgent view with a Today list; Essential and High priority merged into one Urgent tag; recurring tasks appear on Today when due).
+Updated on 2026-12-07 (added the Daily update button on Today).
 
 ## Why Hum exists
 
@@ -40,6 +40,7 @@ Marion does not do daily time-budget planning. She needs one calm place where ev
   - Snoozed tasks are left out unless pinned.
   - Order: urgent first, then oldest due date first, then oldest task first.
   - Urgent tasks without a deadline do not appear on Today on their own.
+  - **Daily update**: a button on Today opens a copyable list of every task completed on the current day, for the team's daily updates channel on Slack. It loads fresh on every click, so it always holds everything done so far that day, including recurring tasks completed today. Tasks are grouped by theme when there is more than one, and theme chips narrow the list to one theme (the Today filter is preselected). Subtasks sit under their parent, or show as "Parent: Subtask" when the parent is not done. Reopened and dropped tasks are left out.
 - **Inbox**: unsorted tasks with one-tap theme buttons.
 - **Tasks**: all open tasks, switchable between **By theme** (drilling into projects) and **By date** (Overdue, Today, Tomorrow, Next 7 days, Later, No deadline).
 - **Settings**: Themes, API tokens & integrations, Passkeys, Todoist import, Archive, Sign out.

@@ -194,6 +194,19 @@ export function listTasks(ctx: Ctx, filter: TaskFilter = {}, today?: string): Ta
   return today ? withCompletions(ctx, tasks, today) : tasks;
 }
 
+export function listCompletedOn(ctx: Ctx, day: string): Task[] {
+  return ctx.db
+    .query<Row, [string]>(
+      `SELECT tasks.* FROM tasks
+       JOIN (SELECT task_id, MIN(completed_at) AS first_done FROM completions WHERE completed_on = ? GROUP BY task_id) done
+         ON done.task_id = tasks.id
+       WHERE tasks.kind = 'task' AND tasks.status != 'dropped'
+       ORDER BY done.first_done, tasks.created_at`,
+    )
+    .all(checkDate(day))
+    .map(toTask);
+}
+
 export function updateTask(ctx: Ctx, id: string, patch: TaskPatch): Task {
   const task = getTask(ctx, id) ?? fail(404, "Task not found");
   if (task.parentId && (patch.themeId !== undefined || patch.projectId !== undefined || patch.status !== undefined)) {

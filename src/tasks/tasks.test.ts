@@ -6,6 +6,7 @@ import {
   createTask,
   dropTask,
   getTask,
+  listCompletedOn,
   listTasks,
   reopenTask,
   restoreTask,
@@ -173,6 +174,39 @@ describe("completing and dropping", () => {
     expect(dropTask(ctx, task.id).status).toBe("dropped");
     expect(listTasks(ctx, { status: ["dropped"] }).map((t) => t.id)).toEqual([task.id]);
     expect(restoreTask(ctx, task.id)).toMatchObject({ status: "inbox", droppedAt: undefined });
+  });
+});
+
+describe("listCompletedOn", () => {
+  it("lists every task completed that day, in the order they were done", () => {
+    const ctx = testCtx();
+    const first = createTask(ctx, { title: "Ship newsletter", themeId: "code-blossom", source: "manual" });
+    const second = createTask(ctx, { title: "Review PR", themeId: "hvnly", source: "manual" });
+    const yesterday = createTask(ctx, { title: "Old work", themeId: "hvnly", source: "manual" });
+    createTask(ctx, { title: "Still open", themeId: "hvnly", source: "manual" });
+    completeTask(ctx, yesterday.id, "2026-10-16");
+    completeTask(ctx, first.id, today);
+    ctx.advance(60_000);
+    completeTask(ctx, second.id, today);
+    expect(listCompletedOn(ctx, today).map((t) => t.title)).toEqual(["Ship newsletter", "Review PR"]);
+    ctx.advance(60_000);
+    const third = createTask(ctx, { title: "Call Anna", themeId: "personal", source: "manual" });
+    completeTask(ctx, third.id, today);
+    expect(listCompletedOn(ctx, today).map((t) => t.title)).toEqual(["Ship newsletter", "Review PR", "Call Anna"]);
+  });
+
+  it("includes recurring tasks done that day once, and leaves out reopened and dropped ones", () => {
+    const ctx = testCtx();
+    const recurring = createTask(ctx, { title: "Stand-up notes", themeId: "hvnly", recurrence: { kind: "count", times: 3, per: "week" }, source: "manual" });
+    const reopened = createTask(ctx, { title: "Changed my mind", themeId: "hvnly", source: "manual" });
+    const dropped = createTask(ctx, { title: "Dropped later", themeId: "hvnly", source: "manual" });
+    completeTask(ctx, recurring.id, today);
+    completeTask(ctx, recurring.id, today);
+    completeTask(ctx, reopened.id, today);
+    reopenTask(ctx, reopened.id, today);
+    completeTask(ctx, dropped.id, today);
+    dropTask(ctx, dropped.id);
+    expect(listCompletedOn(ctx, today).map((t) => t.title)).toEqual(["Stand-up notes"]);
   });
 });
 

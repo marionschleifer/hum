@@ -121,6 +121,12 @@ header.page h1 {
   font-weight: 700;
 }
 
+header.page .page-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 header.page .muted {
   font-family: var(--mono);
   font-size: 12px;
@@ -689,4 +695,30 @@ a.btn.primary {
   margin-left: 6px;
   color: var(--muted);
   font-size: 0.9em;
+}
+
+.daily-update h2 {
+  margin: 0 0 12px;
+}
+
+.daily-update .card {
+  margin-bottom: 16px;
+}
+
+.daily-update-text {
+  margin-top: 0;
+  padding: 14px 16px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.6;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.daily-update-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

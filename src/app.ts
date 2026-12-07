@@ -31,6 +31,7 @@ import {
   createTask,
   dropTask,
   getTask,
+  listCompletedOn,
   listTasks,
   reopenTask,
   restoreTask,
@@ -158,6 +159,15 @@ function dataRoutes(deps: AppDeps): Route[] {
       const tasks = todayList(active, day);
       const ids = new Set(tasks.map((task) => task.id));
       return json([...tasks, ...active.filter((task) => task.parentId && ids.has(task.parentId))]);
+    }),
+    guard("GET", "/api/done", (request) => {
+      const tasks = listCompletedOn(ctx, todayOr(ctx, query(request, "day")));
+      const ids = new Set(tasks.map((task) => task.id));
+      return json(
+        tasks.map((task) =>
+          task.parentId && !ids.has(task.parentId) ? { ...task, parentTitle: getTask(ctx, task.parentId)?.title } : task,
+        ),
+      );
     }),
     guard("POST", "/api/tasks", async (request) => {
       const body = await readJson<Omit<TaskInput, "source">>(request);

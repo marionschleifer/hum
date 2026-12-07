@@ -120,6 +120,22 @@ describe("themes, projects and tasks", () => {
     expect(await titles("2026-11-02")).toEqual(["Send invoice", "Monthly close", "Attach receipt"]);
   });
 
+  it("lists the tasks completed on a day, with the parent of a lone subtask", async () => {
+    const { as } = await loggedIn();
+    const parent = await as("POST", "/api/tasks", { title: "Launch site", themeId: "code-blossom" });
+    const sub = await as("POST", "/api/tasks", { title: "Fix footer", parentId: parent.body.id });
+    const done = await as("POST", "/api/tasks", { title: "Send invoice", themeId: "personal" });
+    await as("POST", `/api/tasks/${sub.body.id}/complete`, { today: "2026-10-17" });
+    await as("POST", `/api/tasks/${done.body.id}/complete`, { today: "2026-10-17" });
+
+    const list = (await as("GET", "/api/done?day=2026-10-17")).body;
+    expect(list.map((t: { title: string; parentTitle?: string }) => [t.title, t.parentTitle])).toEqual([
+      ["Fix footer", "Launch site"],
+      ["Send invoice", undefined],
+    ]);
+    expect((await as("GET", "/api/done?day=2026-10-18")).body).toEqual([]);
+  });
+
   it("manages themes and projects", async () => {
     const { as } = await loggedIn();
     const theme = await as("POST", "/api/themes", { name: "Garden" });
