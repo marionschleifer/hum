@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { createFakeAuthenticator } from "../test/fake-authenticator.ts";
 import { testCtx } from "../test/helpers.ts";
 import { createApp, type AppDeps } from "./app.ts";
+import { createTask } from "./tasks/tasks.ts";
 
 const origin = "http://localhost:3000";
 const config = { origin, rpId: "localhost", setupToken: "let-me-in" };
@@ -143,6 +144,18 @@ describe("themes, projects and tasks", () => {
       await as("POST", `/api/tasks/${task.body.id}/complete`, { today: "2026-10-17" });
     }
     expect((await as("GET", "/api/done?day=2026-10-17")).body.map((t: { title: string }) => t.title)).toEqual(["Plan workshop"]);
+  });
+
+  it("marks tasks from summarized sources with their summary", async () => {
+    const { as, ctx } = await loggedIn({ config: { ...config, dailyUpdateSummaries: { "code-blossom-social": "Social media" } } });
+    const manual = await as("POST", "/api/tasks", { title: "Plan workshop", themeId: "code-blossom" });
+    const social = createTask(ctx, { title: "Answer a question", themeId: "code-blossom", source: "code-blossom-social" });
+    for (const id of [manual.body.id, social.id]) await as("POST", `/api/tasks/${id}/complete`, { today: "2026-10-17" });
+    const list = (await as("GET", "/api/done?day=2026-10-17")).body;
+    expect(list.map((t: { title: string; summary?: string }) => [t.title, t.summary])).toEqual([
+      ["Plan workshop", undefined],
+      ["Answer a question", "Social media"],
+    ]);
   });
 
   it("says so when the daily update theme does not exist", async () => {

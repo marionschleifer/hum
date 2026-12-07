@@ -1,6 +1,6 @@
 import type { Task } from "./tasks.ts";
 
-export type DailyUpdateTask = Pick<Task, "id" | "title" | "parentId" | "themeId"> & { parentTitle?: string };
+export type DailyUpdateTask = Pick<Task, "id" | "title" | "parentId" | "themeId"> & { parentTitle?: string; summary?: string };
 export type DailyUpdateTheme = { id: string; name: string };
 
 export function dailyUpdateText(tasks: DailyUpdateTask[], themes: DailyUpdateTheme[], themeId?: string): string {
@@ -26,10 +26,20 @@ function groupByTheme(tasks: DailyUpdateTask[], themes: DailyUpdateTheme[]): { n
 
 function bulletLines(tasks: DailyUpdateTask[]): string[] {
   const ids = new Set(tasks.map((task) => task.id));
+  const summarized = new Set<string>();
   return tasks.flatMap((task) => {
     if (task.parentId && ids.has(task.parentId)) return [];
-    const title = task.parentTitle ? `${task.parentTitle}: ${task.title}` : task.title;
-    const subtasks = tasks.filter((sub) => sub.parentId === task.id).map((sub) => `    ◦ ${sub.title}`);
+    if (task.summary) {
+      if (summarized.has(task.summary)) return [];
+      summarized.add(task.summary);
+      return [`• ${task.summary}`];
+    }
+    const title = task.parentTitle ? `${plain(task.parentTitle)}: ${plain(task.title)}` : plain(task.title);
+    const subtasks = tasks.filter((sub) => sub.parentId === task.id).map((sub) => `    ◦ ${plain(sub.title)}`);
     return [`• ${title}`, ...subtasks];
   });
+}
+
+function plain(title: string): string {
+  return title.replace(/^\[[^\]]*\]\s*/, "") || title;
 }

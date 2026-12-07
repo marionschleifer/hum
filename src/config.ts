@@ -11,6 +11,7 @@ export type Config = {
   transcribeModel: string;
   todoistApiToken?: string;
   dailyUpdateTheme?: string;
+  dailyUpdateSummaries: Record<string, string>;
 };
 
 export function readConfig(env: Record<string, string | undefined>): Config {
@@ -28,7 +29,13 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     transcribeModel: present(env.HUM_TRANSCRIBE_MODEL) ?? "whisper-1",
     todoistApiToken: present(env.TODOIST_API_TOKEN),
     dailyUpdateTheme: present(env.HUM_DAILY_UPDATE_THEME),
+    dailyUpdateSummaries: summaries(env.HUM_DAILY_UPDATE_SUMMARIES),
   };
+}
+
+function summaries(value: string | undefined): Record<string, string> {
+  const pairs = (value ?? "").split(",").map((pair) => pair.split("=").map((part) => part.trim()));
+  return Object.fromEntries(pairs.filter(([source, label]) => source && label));
 }
 
 function present(value: string | undefined): string | undefined {

@@ -42,6 +42,28 @@ describe("dailyUpdateText", () => {
     expect(dailyUpdateText(tasks, themes)).toBe("• Launch site\n    ◦ Fix footer\n• Refactor auth: Write tests");
   });
 
+  it("drops a leading bracket tag from titles", () => {
+    const tasks = [
+      task("a", "[Refugees] Follow up with UNHCR"),
+      task("p", "[Full-Stack] Prepare demo day"),
+      task("s", "[Full-Stack] Book room", { parentId: "p" }),
+      task("x", "Send slides", { parentId: "q", parentTitle: "[Women in Business] Workshop" }),
+      task("y", "Keep [draft] in the middle"),
+    ];
+    expect(dailyUpdateText(tasks, themes)).toBe(
+      "• Follow up with UNHCR\n• Prepare demo day\n    ◦ Book room\n• Workshop: Send slides\n• Keep [draft] in the middle",
+    );
+  });
+
+  it("collapses summarized tasks into one line where the first of them was done", () => {
+    const tasks = [
+      task("a", "Answer question on Instagram", { summary: "Social media" }),
+      task("b", "Review PR"),
+      task("c", "Approve reel", { summary: "Social media" }),
+    ];
+    expect(dailyUpdateText(tasks, themes)).toBe("• Social media\n• Review PR");
+  });
+
   it("is empty when nothing was done", () => {
     expect(dailyUpdateText([], themes)).toBe("");
   });

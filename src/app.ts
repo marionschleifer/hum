@@ -46,7 +46,13 @@ import { createTheme, findThemeByName, getTheme, listThemes, updateTheme, type T
 
 export type AppDeps = {
   ctx: Ctx;
-  config: { origin: string; rpId: string; setupToken?: string; dailyUpdateTheme?: string };
+  config: {
+    origin: string;
+    rpId: string;
+    setupToken?: string;
+    dailyUpdateTheme?: string;
+    dailyUpdateSummaries?: Record<string, string>;
+  };
   structure?: StructureCapture;
   transcribe?: Transcribe;
   fetchTodoist?: () => Promise<TodoistData>;
@@ -164,10 +170,13 @@ function dataRoutes(deps: AppDeps): Route[] {
     guard("GET", "/api/done", (request) => {
       const tasks = listCompletedOn(ctx, todayOr(ctx, query(request, "day"))).filter(inDailyUpdate(ctx, deps.config.dailyUpdateTheme));
       const ids = new Set(tasks.map((task) => task.id));
+      const summaries = deps.config.dailyUpdateSummaries ?? {};
       return json(
-        tasks.map((task) =>
-          task.parentId && !ids.has(task.parentId) ? { ...task, parentTitle: getTask(ctx, task.parentId)?.title } : task,
-        ),
+        tasks.map((task) => ({
+          ...task,
+          summary: summaries[task.source],
+          parentTitle: task.parentId && !ids.has(task.parentId) ? getTask(ctx, task.parentId)?.title : undefined,
+        })),
       );
     }),
     guard("POST", "/api/tasks", async (request) => {
