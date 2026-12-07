@@ -10,6 +10,7 @@ export type Config = {
   openaiApiKey?: string;
   transcribeModel: string;
   todoistApiToken?: string;
+  dailyUpdateTheme?: string;
 };
 
 export function readConfig(env: Record<string, string | undefined>): Config {
@@ -26,6 +27,7 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     openaiApiKey: present(env.OPENAI_API_KEY),
     transcribeModel: present(env.HUM_TRANSCRIBE_MODEL) ?? "whisper-1",
     todoistApiToken: present(env.TODOIST_API_TOKEN),
+    dailyUpdateTheme: present(env.HUM_DAILY_UPDATE_THEME),
   };
 }
 

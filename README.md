@@ -30,7 +30,7 @@ You need [Bun](https://bun.sh) 1.4 (the version is pinned in `.tool-versions`).
 cp .env.example .env
 ```
 
-Fill in `.env`. At minimum set `HUM_SETUP_TOKEN` to any long random string. Set `HUM_OWNER_NAME` to your first name so the AI can use it; without it the prompts speak of "the user". For the calendar, create a Google OAuth web client with the `calendar.readonly` scope and the redirect URI `http://localhost:3000/api/google/callback`, then set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Without `ANTHROPIC_API_KEY` every capture lands in the inbox unstructured, and without `OPENAI_API_KEY` voice capture is off. Everything else still works.
+Fill in `.env`. At minimum set `HUM_SETUP_TOKEN` to any long random string. Set `HUM_OWNER_NAME` to your first name so the AI can use it; without it the prompts speak of "the user". For the calendar, create a Google OAuth web client with the `calendar.readonly` scope and the redirect URI `http://localhost:3000/api/google/callback`, then set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Set `HUM_DAILY_UPDATE_THEME` to a theme name to limit the Daily update on Today to that theme. Without `ANTHROPIC_API_KEY` every capture lands in the inbox unstructured, and without `OPENAI_API_KEY` voice capture is off. Everything else still works.
 
 ```bash
 bun run dev

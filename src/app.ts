@@ -37,15 +37,16 @@ import {
   restoreTask,
   taskStatuses,
   updateTask,
+  type Task,
   type TaskInput,
   type TaskPatch,
   type TaskStatus,
 } from "./tasks/tasks.ts";
-import { createTheme, getTheme, listThemes, updateTheme, type ThemeInput, type ThemePatch } from "./themes/themes.ts";
+import { createTheme, findThemeByName, getTheme, listThemes, updateTheme, type ThemeInput, type ThemePatch } from "./themes/themes.ts";
 
 export type AppDeps = {
   ctx: Ctx;
-  config: { origin: string; rpId: string; setupToken?: string };
+  config: { origin: string; rpId: string; setupToken?: string; dailyUpdateTheme?: string };
   structure?: StructureCapture;
   transcribe?: Transcribe;
   fetchTodoist?: () => Promise<TodoistData>;
@@ -161,7 +162,7 @@ function dataRoutes(deps: AppDeps): Route[] {
       return json([...tasks, ...active.filter((task) => task.parentId && ids.has(task.parentId))]);
     }),
     guard("GET", "/api/done", (request) => {
-      const tasks = listCompletedOn(ctx, todayOr(ctx, query(request, "day")));
+      const tasks = listCompletedOn(ctx, todayOr(ctx, query(request, "day"))).filter(inDailyUpdate(ctx, deps.config.dailyUpdateTheme));
       const ids = new Set(tasks.map((task) => task.id));
       return json(
         tasks.map((task) =>
@@ -308,6 +309,12 @@ function parseStatuses(value: string | undefined): TaskStatus[] | undefined {
   const status = value?.split(",").filter(Boolean);
   if (status?.some((s) => !taskStatuses.includes(s as TaskStatus))) fail(400, "Invalid status");
   return status as TaskStatus[] | undefined;
+}
+
+function inDailyUpdate(ctx: Ctx, themeName: string | undefined): (task: Task) => boolean {
+  if (!themeName) return () => true;
+  const theme = findThemeByName(ctx, themeName) ?? fail(404, `No theme named "${themeName}" for the daily update`);
+  return (task) => task.themeId === theme.id;
 }
 
 async function optionalJson<T extends object>(request: Request): Promise<Partial<T>> {

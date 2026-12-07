@@ -136,6 +136,22 @@ describe("themes, projects and tasks", () => {
     expect((await as("GET", "/api/done?day=2026-10-18")).body).toEqual([]);
   });
 
+  it("limits the daily update to the configured theme", async () => {
+    const { as } = await loggedIn({ config: { ...config, dailyUpdateTheme: "code blossom" } });
+    for (const [title, themeId] of [["Plan workshop", "code-blossom"], ["Call Anna", "personal"]]) {
+      const task = await as("POST", "/api/tasks", { title, themeId });
+      await as("POST", `/api/tasks/${task.body.id}/complete`, { today: "2026-10-17" });
+    }
+    expect((await as("GET", "/api/done?day=2026-10-17")).body.map((t: { title: string }) => t.title)).toEqual(["Plan workshop"]);
+  });
+
+  it("says so when the daily update theme does not exist", async () => {
+    const { as } = await loggedIn({ config: { ...config, dailyUpdateTheme: "Gone" } });
+    const response = await as("GET", "/api/done?day=2026-10-17");
+    expect(response.status).toBe(404);
+    expect(response.body.error).toBe('No theme named "Gone" for the daily update');
+  });
+
   it("manages themes and projects", async () => {
     const { as } = await loggedIn();
     const theme = await as("POST", "/api/themes", { name: "Garden" });

@@ -6,6 +6,7 @@ primary_region = "fra"
 [env]
   HUM_ORIGIN = "https://hum-marion.fly.dev"
   HUM_OWNER_NAME = "Marion"
+  HUM_DAILY_UPDATE_THEME = "Code Blossom"
   HUM_DB_PATH = "/data/hum.sqlite"
   PORT = "3000"
 
