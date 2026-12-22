@@ -52,7 +52,7 @@ describe("auth", () => {
 
   it("registers, then logs in and out with a passkey", async () => {
     const { call, as, authenticator } = await loggedIn();
-    expect((await as("GET", "/api/auth/status")).body).toEqual({ loggedIn: true, hasPasskey: true });
+    expect((await as("GET", "/api/auth/status")).body).toEqual({ loggedIn: true, hasPasskey: true, origin });
     expect((await as("GET", "/api/passkeys")).body).toMatchObject([{ label: "iPhone" }]);
 
     const options = await call("POST", "/api/auth/login/options");

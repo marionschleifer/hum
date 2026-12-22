@@ -30,7 +30,7 @@ const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 export function registrationOptions(ctx: Ctx, config: WebAuthnConfig) {
   return {
     challenge: issueChallenge(ctx, "register"),
-    rp: { id: config.rpId, name: "Hum" },
+    rp: { id: config.rpId, name: "Overdrive" },
     user: passkeyUser(config.ownerName ?? "Hum"),
     pubKeyCredParams: [
       { type: "public-key", alg: ES256 },

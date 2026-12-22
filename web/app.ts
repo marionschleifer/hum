@@ -22,7 +22,11 @@ void boot();
 async function boot(): Promise<void> {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   window.addEventListener("hum:logged-out", () => void boot());
-  const status = await api<{ loggedIn: boolean; hasPasskey: boolean }>("GET", "/api/auth/status");
+  const status = await api<{ loggedIn: boolean; hasPasskey: boolean; origin: string }>("GET", "/api/auth/status");
+  if (location.origin !== status.origin) {
+    location.replace(status.origin + location.pathname + location.search + location.hash);
+    return;
+  }
   if (!status.loggedIn) {
     renderLogin(root, status.hasPasskey, () => void boot());
     return;

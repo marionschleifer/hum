@@ -97,7 +97,7 @@ function authRoutes(deps: AppDeps): Route[] {
   };
   return [
     route("GET", "/api/auth/status", (request) =>
-      json({ loggedIn: hasValidSession(ctx, request), hasPasskey: listPasskeys(ctx).length > 0 }),
+      json({ loggedIn: hasValidSession(ctx, request), hasPasskey: listPasskeys(ctx).length > 0, origin: config.origin }),
     ),
     route("POST", "/api/auth/register/options", async (request) => {
       const body = await readJson<{ setupToken?: string }>(request);
