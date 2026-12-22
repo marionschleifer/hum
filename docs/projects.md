@@ -6,7 +6,7 @@ Hum is the central task and urgency hub. Other tools live in two monorepos (one 
 
 ### 1. Hum (standalone hub, public MIT)
 - Repo: `marionschleifer/hum` (`/Users/marion/hum`)
-- Stack: Bun + SQLite on Fly.io (`https://hum-marion.fly.dev`)
+- Stack: Bun + SQLite on Fly.io (`https://overdrive.marionschleifer.com`)
 - Role: central todo tracker with a Today list (due, overdue, recurring tasks due today, and tasks pinned for today, filterable by theme) and an Urgent tag. Receives manual, voice, Shortcut, CLI (Accounto), and External Tasks API inputs.
 
 ### 2. Code Blossom Ops monorepo (`CB-codeblossom/code-blossom-ops`, private)

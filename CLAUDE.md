@@ -13,7 +13,7 @@ Marion's personal task tracker and central urgency hub. Requirements live in `SP
 
 - `bun test` runs all tests.
 - `bun run dev` starts the server locally.
-- `fly deploy -a hum-marion` deploys to https://hum-marion.fly.dev (see README, Hosting). The live data lives on the Fly volume, not in `data/`.
+- `fly deploy -a hum-marion` deploys to https://overdrive.marionschleifer.com (see README, Hosting). The live data lives on the Fly volume, not in `data/`.
 
 ## Code conventions
 

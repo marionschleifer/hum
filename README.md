@@ -58,7 +58,9 @@ Secrets come from `.env` and are never committed:
 grep -E '^(HUM_SETUP_TOKEN|ANTHROPIC_API_KEY|OPENAI_API_KEY|GOOGLE_CLIENT_ID|GOOGLE_CLIENT_SECRET)=.+' .env | fly secrets import -a hum-marion
 ```
 
-Fly snapshots the volume daily. Passkeys are bound to the address, so each address needs its own passkey (created with the setup token). The Google OAuth client needs `https://hum-marion.fly.dev/api/google/callback` as an extra redirect URI.
+Fly snapshots the volume daily. Passkeys are bound to the address, so each address needs its own passkey (created with the setup token).
+
+The address is `HUM_ORIGIN` in `fly.toml`. The domain is a `CNAME` at Cloudflare (DNS only, no proxy); `fly certs setup overdrive.marionschleifer.com -a hum-marion` shows its target. Pages opened on `hum-marion.fly.dev` move to `HUM_ORIGIN`, while the API keeps answering on both addresses.
 
 ## How capture works
 

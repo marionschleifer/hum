@@ -4,7 +4,7 @@ primary_region = "fra"
 [build]
 
 [env]
-  HUM_ORIGIN = "https://hum-marion.fly.dev"
+  HUM_ORIGIN = "https://overdrive.marionschleifer.com"
   HUM_OWNER_NAME = "Marion"
   HUM_DAILY_UPDATE_THEME = "Code Blossom"
   HUM_DAILY_UPDATE_SUMMARIES = "code-blossom-social=Social media"

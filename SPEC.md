@@ -85,7 +85,7 @@ Companion apps (see `docs/projects.md`) authenticate with `Authorization: Bearer
 
 - Bun and TypeScript (ES2022, ESM). Prefer built-ins over dependencies. Ask before adding any dependency.
 - SQLite.
-- Hosted on Fly.io (`hum-marion.fly.dev`) with persistent volume at `/data/hum.sqlite`.
+- Hosted on Fly.io (`overdrive.marionschleifer.com`) with persistent volume at `/data/hum.sqlite`.
 - Claude API for capture structuring (`claude-sonnet-5-5`).
 - OpenAI Whisper for voice transcription.
 - Passkey login.
