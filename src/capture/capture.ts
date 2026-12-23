@@ -2,6 +2,7 @@ import type { StructureCapture, Transcribe } from "../ai/types.ts";
 import { fail, isoNow, type Ctx } from "../context.ts";
 import { listProjects } from "../projects/projects.ts";
 import { listThemes } from "../themes/themes.ts";
+import { weekdayName } from "../tasks/dates.ts";
 import { createTask, type Task, type TaskSource } from "../tasks/tasks.ts";
 import { fallbackTask, planTasks, type PlannedTask } from "./rules.ts";
 
@@ -16,7 +17,7 @@ export async function captureText(deps: CaptureDeps, text: string, request: Capt
   const themes = listThemes(ctx);
   const projects = listProjects(ctx);
   const structured = await structureSafely(deps, note, request.today);
-  const planned = planTasks(structured.output, note, themes, projects);
+  const planned = planTasks(structured.output, note, request.today, themes, projects);
   const usedFallback = planned.length === 0;
   const captureId = ctx.newId();
   const tasks = ctx.db.transaction(() => {
@@ -65,7 +66,7 @@ async function structureSafely(
   try {
     const output = await deps.structure(note, {
       today,
-      weekday: new Date(`${today}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }),
+      weekday: weekdayName(today),
       themes: themes.map((theme) => ({ name: theme.name, isAccounto: theme.isAccounto })),
       projects: listProjects(deps.ctx).map((project) => ({ name: project.name, theme: themeNames.get(project.themeId) ?? "" })),
     });

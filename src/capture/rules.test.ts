@@ -10,9 +10,9 @@ function setup() {
   return { themes: listThemes(ctx), projects: listProjects(ctx) };
 }
 
-function plan(raw: unknown, note: string) {
+function plan(raw: unknown, note: string, today = "2026-10-17") {
   const { themes, projects } = setup();
-  return planTasks(raw, note, themes, projects);
+  return planTasks(raw, note, today, themes, projects);
 }
 
 describe("planTasks", () => {
@@ -53,6 +53,30 @@ describe("planTasks", () => {
     const raw = [{ title: "Send invoice", theme: "hvnly", confident: true, deadline: "2026-10-20", subtasks: [] }];
     expect(plan(raw, "send invoice")[0]?.deadline).toBeUndefined();
     expect(plan(raw, "send invoice by tuesday")[0]?.deadline).toBe("2026-10-20");
+  });
+
+  describe("when the AI gets the year of a deadline wrong", () => {
+    const deadline = (value: string, note: string) =>
+      plan([{ title: "Notary", theme: "hvnly", confident: true, deadline: value, subtasks: [] }], note, "2026-12-23")[0]?.deadline;
+
+    it("moves an old year to the next time that day comes up", () => {
+      expect(deadline("2020-12-28", "notary, date: next Monday")).toBe("2026-12-28");
+      expect(deadline("2020-01-04", "notary by the 4th of January")).toBe("2027-01-04");
+      expect(deadline("2026-01-04", "notary by the 4th of January")).toBe("2027-01-04");
+    });
+
+    it("keeps future deadlines and recently missed ones", () => {
+      expect(deadline("2027-06-01", "notary by June")).toBe("2027-06-01");
+      expect(deadline("2026-12-21", "notary was due Monday")).toBe("2026-12-21");
+    });
+
+    it("keeps an old year that the note names", () => {
+      expect(deadline("2020-12-28", "notary was due 28.12.2020")).toBe("2020-12-28");
+    });
+
+    it("drops a day that does not exist in the coming year", () => {
+      expect(deadline("2020-02-29", "notary by the end of February")).toBeUndefined();
+    });
   });
 
   it("only keeps fixed weekdays when Marion names days", () => {

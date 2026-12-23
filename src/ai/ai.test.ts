@@ -44,6 +44,8 @@ describe("createStructureCapture", () => {
     expect(body.output_config.format.schema.properties.tasks.items.properties.theme.enum).toEqual(["Accounto", "Personal"]);
     expect(body.messages[0].content).toContain("<note>\ncall the landlord\n</note>");
     expect(body.messages[0].content).toContain("Today is Saturday, 2026-10-17.");
+    expect(body.messages[0].content).toContain("Upcoming days: Sunday 2026-10-18, Monday 2026-10-19,");
+    expect(body.messages[0].content).toContain("Saturday 2026-10-31\n");
     expect(body.thinking).toBeUndefined();
   });
 

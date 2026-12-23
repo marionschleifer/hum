@@ -2,19 +2,22 @@ import type { StructuredTask } from "../ai/types.ts";
 import type { Project } from "../projects/projects.ts";
 import { parseRecurrence, type Recurrence } from "../recurrence/recurrence.ts";
 import { normalizeName, type Theme } from "../themes/themes.ts";
+import { addDays } from "../tasks/dates.ts";
 import { checkDate, sizes, type Size, type TaskInput } from "../tasks/tasks.ts";
 
 export type PlannedTask = Omit<TaskInput, "source"> & { subtasks: string[] };
 
-export function planTasks(raw: unknown, note: string, themes: Theme[], projects: Project[]): PlannedTask[] {
+const RECENT_DAYS = 31;
+
+export function planTasks(raw: unknown, note: string, today: string, themes: Theme[], projects: Project[]): PlannedTask[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((item) => {
     const task = readStructuredTask(item);
-    return task ? [planTask(task, note, themes, projects)] : [];
+    return task ? [planTask(task, note, today, themes, projects)] : [];
   });
 }
 
-export function planTask(task: StructuredTask, note: string, themes: Theme[], projects: Project[]): PlannedTask {
+export function planTask(task: StructuredTask, note: string, today: string, themes: Theme[], projects: Project[]): PlannedTask {
   const theme = task.confident && task.theme ? themes.find((t) => normalizeName(t.name) === normalizeName(task.theme!)) : undefined;
   const project =
     theme && task.project
@@ -29,7 +32,7 @@ export function planTask(task: StructuredTask, note: string, themes: Theme[], pr
     urgent: task.urgent === true && mentionsUrgency(note),
     size: task.size,
     sizeConfirmed: false,
-    deadline: task.deadline && mentionsDate(note) ? task.deadline : undefined,
+    deadline: task.deadline && mentionsDate(note) ? fixYear(task.deadline, note, today) : undefined,
     recurrence: task.recurrence && allowedRecurrence(task.recurrence, note) ? task.recurrence : undefined,
     subtasks: task.subtasks,
   };
@@ -70,6 +73,15 @@ function mentionsDate(note: string): boolean {
   return /\d|\b(today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|weekend|month|year|january|february|march|april|may|june|july|august|september|october|november|december|deadline|due|by|until|before|end of)\b/i.test(
     note,
   );
+}
+
+function fixYear(deadline: string, note: string, today: string): string | undefined {
+  const saidYear = note.includes(deadline.slice(0, 4));
+  if (saidYear || deadline >= addDays(today, -RECENT_DAYS)) return deadline;
+  const thisYear = Number(today.slice(0, 4));
+  return [thisYear, thisYear + 1]
+    .map((year) => `${year}${deadline.slice(4)}`)
+    .find((day) => day >= today && addDays(day, 0) === day);
 }
 
 function allowedRecurrence(recurrence: Recurrence, note: string): boolean {
